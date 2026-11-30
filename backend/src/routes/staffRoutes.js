@@ -15,7 +15,7 @@ router.use(verifyToken, authorizeRoles('Admin'));
 
 //Quản lý danh sách & Lời mời nhân sự
 router.get('/', getStaffList);
-router.post('/intive', inviteStaff);
+router.post('/invite', inviteStaff);
 router.post('/:id/resend-invite',resendInvite);
 router.get('/:id/cancel-invite', cancelInvite);
 

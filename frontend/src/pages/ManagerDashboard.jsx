@@ -19,6 +19,11 @@ import QuotesContractsTab from '../components/manager/tabs/QuotesContractsTab';
 import CreateQuoteModal from '../components/manager/modals/CreateQuoteModal';
 import CreateContractModal from '../components/manager/modals/CreateContractModal';
 
+import { useManagerProjects } from '../hooks/useManagerProjects';
+import ProjectsTasksTab from '../components/manager/tabs/ProjectsTasksTab';
+import CreateProjectModal from '../components/manager/modals/CreateProjectModal';
+import TaskFormModal from '../components/manager/modals/TaskFormModal';
+
 export function ManagerDashboard() {
   const { user, token } = useAuth();
   const [activeTab, setActiveTab] = useState('overview');
@@ -31,6 +36,7 @@ export function ManagerDashboard() {
   const currentManagerId = user?.id || user?.user_id;
 
   const qc = useManagerQuotesContracts(token, setNotice);
+  const proj = useManagerProjects(token, setNotice);
 
   const handleReviewAndRefreshAll = async (requestId, payload) => {
     const ok = await req.handleReviewSubmit(requestId, payload);
@@ -56,9 +62,12 @@ export function ManagerDashboard() {
       }
       description={currentMeta.desc}
       primaryActionText={activeTab === 'overview' ? 'Mở tiếp nhận yêu cầu' : 'Làm mới dữ liệu'}
-      onPrimaryAction={() =>
-        activeTab === 'overview' ? setActiveTab('requests') : req.fetchRequests()
-      }
+      onPrimaryAction={() => {
+        if (activeTab === 'overview') setActiveTab('requests');
+        else if (activeTab === 'quotes') qc.fetchQuoteContractData();
+        else if (activeTab === 'projects') proj.fetchProjectData();
+        else req.fetchRequests();
+      }}
       searchPlaceholder="Tìm hồ sơ yêu cầu, khách hàng, dự án..."
     >
       {notice.text && (
@@ -117,7 +126,25 @@ export function ManagerDashboard() {
           onRefresh={qc.fetchQuoteContractData}
         />
       )}
-      {['projects', 'monitor', 'qa'].includes(activeTab) && (
+
+      {activeTab === 'projects' && (
+        <ProjectsTasksTab
+          readyContracts={proj.readyContracts}
+          projects={proj.projects}
+          tasks={proj.tasks}
+          members={proj.members}
+          selectedProjectId={proj.selectedProjectId}
+          onSelectProject={proj.setSelectedProjectId}
+          loading={proj.loading}
+          onCreateProject={proj.openCreateProjectModal}
+          onEditProject={proj.openEditProjectModal}
+          onCreateTask={proj.openCreateTaskModal}
+          onEditTask={proj.openEditTaskModal}
+          onRefresh={proj.fetchProjectData}
+        />
+      )}
+
+      {['monitor', 'qa'].includes(activeTab) && (
         <div className={`${cardClass} text-xs text-[#6b7c74]`}>
           Phân hệ <strong>{currentMeta.breadcrumb}</strong> sẽ được triển khai ở bước tiếp theo.
         </div>
@@ -148,6 +175,27 @@ export function ManagerDashboard() {
         onClose={qc.closeContractModal}
         onSubmit={qc.handleSaveContract}
       />
+      <CreateProjectModal
+        open={proj.projectModal.open}
+        mode={proj.projectModal.mode}
+        contract={proj.projectModal.contract}
+        project={proj.projectModal.project}
+        submitting={proj.submitting}
+        onClose={proj.closeProjectModal}
+        onSubmit={proj.handleSaveProject}
+      />
+
+      <TaskFormModal
+        open={proj.taskModal.open}
+        mode={proj.taskModal.mode}
+        project={proj.taskModal.project}
+        task={proj.taskModal.task}
+        members={proj.members}
+        submitting={proj.submitting}
+        onClose={proj.closeTaskModal}
+        onSubmit={proj.handleSaveTask}
+      />
+      
     </DashboardLayout>
   );
 }

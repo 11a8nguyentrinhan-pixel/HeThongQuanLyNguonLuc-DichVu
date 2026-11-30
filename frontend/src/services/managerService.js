@@ -1,5 +1,6 @@
 const REQUEST_API = 'http://localhost:5000/api/service-requests/manager';
 const QUOTE_CONTRACT_API = 'http://localhost:5000/api/quotes-contracts/manager';
+const PROJECT_API = 'http://localhost:5000/api/projects/manager';
 
 const getAuthHeaders = (token, isJson = false) => {
   const authToken =
@@ -52,4 +53,14 @@ export const managerService = {
     }),
   sendContractToClient: (token, contractId) =>
     request(`${QUOTE_CONTRACT_API}/contracts/${contractId}/send`, { method: 'PATCH', token }),
+  // --- Khởi tạo Dự án & Phân công Task ---
+  getProjectWorkspace: (token) => request(`${PROJECT_API}/workspace`, { token }),
+  createProject: (token, payload) =>
+    request(`${PROJECT_API}/projects`, { method: 'POST', token, body: payload }),
+  updateProject: (token, projectId, payload) =>
+    request(`${PROJECT_API}/projects/${projectId}`, { method: 'PATCH', token, body: payload }),
+  createTask: (token, payload) =>
+    request(`${PROJECT_API}/tasks`, { method: 'POST', token, body: payload }),
+  updateTask: (token, taskId, payload) =>
+    request(`${PROJECT_API}/tasks/${taskId}`, { method: 'PATCH', token, body: payload }),
 };

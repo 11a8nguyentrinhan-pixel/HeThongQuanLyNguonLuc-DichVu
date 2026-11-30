@@ -7,6 +7,9 @@ const staffRoutes = require('./src/routes/staffRoutes');
 const systemLogRoutes = require('./src/routes/systemLogRoutes');
 const serviceRequestRoutes = require('./src/routes/serviceRequestRoutes');
 const quoteContractRoutes = require('./src/routes/quoteContractRoutes');
+const projectTaskRoutes = require('./src/routes/projectTaskRoutes');
+const memberTaskRoutes = require('./src/routes/memberTaskRoutes');
+
 
 
 const app = express();
@@ -23,6 +26,10 @@ app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 app.use('/api/service-requests', serviceRequestRoutes);
 
 app.use('/api/quotes-contracts', quoteContractRoutes);
+
+app.use('/api/projects', projectTaskRoutes);
+
+app.use('/api/member', memberTaskRoutes);
 
 const PORT = process.env.PORT || 5000;
 app.listen(PORT, () => {

@@ -35,7 +35,6 @@ const getStaffList = async (req, res) => {
 // ADMIN Tạo tài khoản cho nhân sự
 const inviteStaff = async (req, res) => {
     try {
-        const newId = await generateNextUserId(pool, role);
         const full_name = (req.body.full_name || req.body.fullname || '').trim();
         const email = (req.body.email || '').trim().toLowerCase();
         const phone = (req.body.phone || '0000000000').trim();
@@ -51,7 +50,7 @@ const inviteStaff = async (req, res) => {
         }
 
         const pool = await connectDB();
-
+        //1. Check trung email
         const checkExist = await pool.request()
             .input('email', sql.VarChar, email)
             .query('SELECT id FROM dbo.[users] WHERE email = @email');
@@ -59,7 +58,7 @@ const inviteStaff = async (req, res) => {
         if (checkExist.recordset.length > 0) {
             return res.status(409).json({ message: 'Email nhân sự này đã tồn tại trên hệ thống.' });
         }
-
+        //2. Lấy role_id từ bảng dbo.roles
         const roleResult = await pool.request()
             .input('role_name', sql.NVarChar, role)
             .query('SELECT id FROM dbo.[roles] WHERE role_name = @role_name');
@@ -67,26 +66,45 @@ const inviteStaff = async (req, res) => {
         if (roleResult.recordset.length === 0) {
             return res.status(400).json({ message: `Không tìm thấy vai trò ${role} trong bảng role.` });
         }
+        // 3. Tự sinh mã nhân sự theo tiền tố (Manager -> mg02, Member -> mb02...)
+        const prefix = role === 'Manager' ? 'mg' : 'mb';
+        const lastIdRes = await pool
+        .request()
+        .input('prefixLike', sql.VarChar(20), `${prefix}%`)
+        .query(`
+            SELECT TOP 1 id
+            FROM dbo.[users]
+            WHERE id LIKE @prefixLike
+            ORDER BY LEN(id) DESC, id DESC
+        `);
+        const lastNum = 
+            lastIdRes.recordset.length > 0
+            ? parseInt(lastIdRes.recordset[0].id.slice(prefix.length), 10) || 0
+            : 0;
+        const newId = `${prefix}${String(lastNum + 1).padStart(2, '0')}`;
 
-        // Sinh mã kích hoạt 16 ký tự (khớp độ dài cột reset_code) và thời hạn 48 giờ
+        //4. Sinh mã kích hoạt 16 ký tự (khớp độ dài cột reset_code) và thời hạn 48 giờ
         const inviteToken = crypto.randomBytes(8).toString('hex');
         const inviteExpires = new Date(Date.now() + 48 * 60 * 60 * 1000);
         const initialPassword = rawPassword || 'Nori@123456';
         const hashedPassword = await bcrypt.hash(initialPassword, 10);
 
+        //5. Lưu nhân sự mới vào dbo.users
         await pool.request()
             .input('id', sql.VarChar(20), newId)
             .input('role_id', sql.Int, roleResult.recordset[0].id)
-            .input('full_name', sql.NVarChar, full_name)
-            .input('email', sql.VarChar, email)
-            .input('password', sql.VarChar, hashedPassword)
-            .input('phone', sql.VarChar, phone)
-            .input('reset_code', sql.VarChar, inviteToken)
+            .input('full_name', sql.NVarChar(150), full_name)
+            .input('email', sql.VarChar(150), email)
+            .input('password', sql.VarChar(255), hashedPassword)
+            .input('phone', sql.VarChar(25), phone)
+            .input('reset_code', sql.VarChar(20), inviteToken)
             .input('reset_expires', sql.DateTime, inviteExpires)
-            .input('status', sql.NVarChar, 'Chờ kích hoạt') // Có thể đổi sang N'Chờ kích hoạt' khi tích hợp gửi link email
+            .input('status', sql.NVarChar(50), 'Chờ kích hoạt')
             .query(`
-                INSERT INTO dbo.[users] (id, role_id, full_name, email, password, phone, reset_code, reset_expires, status)
-                VALUES (@id, @role_id, @full_name, @email, @password, @phone, @reset_code, @reset_expires, @status)
+                INSERT INTO dbo.[users]
+                    (id, role_id, full_name, email, password, phone, reset_code, reset_expires, status)
+                VALUES
+                    (@id, @role_id, @full_name, @email, @password, @phone, @reset_code, @reset_expires, @status)
             `);
         const clientUrl = process.env.CLIENT_URL || 'http://localhost:5173';
         const activateUrl = `${clientUrl}/auth?activateToken=${inviteToken}&email=${encodeURIComponent(email)}`;
@@ -107,7 +125,7 @@ const inviteStaff = async (req, res) => {
         });
     } catch (error) {
         console.error('Lỗi mời nhân sự:', error);
-        return res.status(500).json({ message: 'Lỗi máy chủ nội bộ khi mời nhân sự.' });
+        return res.status(500).json({ message: 'Lỗi mời nhân sự.' });
     }
 };
 // ADMIN GỬI LẠI LIÊN KẾT MỜI (Khi quá hạn hoặc nhân sự chưa nhận được mail)

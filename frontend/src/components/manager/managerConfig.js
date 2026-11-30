@@ -117,3 +117,25 @@ export const CONTRACT_STATUS_BADGE_MAP = {
   'Đang hiệu lực': 'bg-teal-50 text-teal-700 border-teal-200',
   'Đã đóng': 'bg-zinc-100 text-zinc-600 border-zinc-200',
 };
+export const PROJECT_STATUS_BADGE_MAP = {
+  'Chờ thanh toán': 'bg-amber-50 text-amber-800 border-amber-200',
+  'Đang triển khai': 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  Active: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  'Đã đóng': 'bg-zinc-100 text-zinc-600 border-zinc-200',
+};
+
+export const TASK_STATUS_BADGE_MAP = {
+  'Mới tạo': 'bg-slate-100 text-slate-700 border-slate-200',
+  'Đang làm': 'bg-sky-50 text-sky-700 border-sky-200',
+  'Bị chặn': 'bg-rose-50 text-rose-700 border-rose-200',
+  'Chờ duyệt': 'bg-amber-50 text-amber-800 border-amber-200',
+  'Hoàn thành': 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  'Đã đóng': 'bg-zinc-100 text-zinc-600 border-zinc-200',
+};
+
+export const TASK_PRIORITY_BADGE_MAP = {
+  Thấp: 'bg-slate-100 text-slate-600',
+  'Trung bình': 'bg-sky-50 text-sky-700',
+  Cao: 'bg-amber-100 text-amber-800',
+  'Khẩn cấp': 'bg-rose-100 text-rose-700',
+};
