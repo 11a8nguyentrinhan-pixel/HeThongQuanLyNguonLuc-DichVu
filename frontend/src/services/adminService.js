@@ -1,5 +1,6 @@
 const STAFF_API = 'http://localhost:5000/api/staff';
 const LOGS_API = 'http://localhost:5000/api/logs';
+const CATALOGS_API = 'http://localhost:5000/api/catalogs';
 
 const getAuthHeaders = (token, isJson = false) => {
   const authToken =
@@ -10,15 +11,22 @@ const getAuthHeaders = (token, isJson = false) => {
   };
 };
 
-const request = async (url, { method = 'GET', token, body } = {}) => {
+const request = async (url, { method = 'GET', token, body, isFormData = false } = {}) => {
   const res = await fetch(url, {
     method,
-    headers: getAuthHeaders(token, Boolean(body)),
-    ...(body ? { body: JSON.stringify(body) } : {}),
+    headers: getAuthHeaders(token, !isFormData && Boolean(body)),
+    ...(body ? { body: isFormData ? body : JSON.stringify(body) } : {}),
   });
-  const data = await res.json();
+  const rawText = await res.text();
+  let data = {};
+  try {
+    data = rawText ? JSON.parse(rawText) : {};
+  } catch {
+    data = { message: `Máy chủ trả về phản hồi không hợp lệ (HTTP ${res.status}).` };
+  }
   return { ok: res.ok, status: res.status, data };
 };
+
 
 export const adminService = {
   // Nhân sự (Staff)
@@ -38,7 +46,26 @@ export const adminService = {
 
   updateStaffRole: (token, staffId, payload) =>
     request(`${STAFF_API}/${staffId}/role`, { method: 'PATCH', token, body: payload }),
+  // Danh mục gói dịch vụ & Mẫu hợp đồng (service_catalogs)
+  getCatalogs: (token) => request(CATALOGS_API, { token }),
 
+  createCatalog: (token, formData) =>
+    request(CATALOGS_API, { method: 'POST', token, body: formData, isFormData: true }),
+
+  updateCatalog: (token, catalogId, formData) =>
+    request(`${CATALOGS_API}/${catalogId}`, {
+      method: 'PUT',
+      token,
+      body: formData,
+      isFormData: true,
+    }),
+
+  toggleCatalogStatus: (token, catalogId, status) =>
+    request(`${CATALOGS_API}/${catalogId}/status`, {
+      method: 'PATCH',
+      token,
+      body: { status },
+    }),
   // Nhật ký kiểm toán (Audit Logs)
   getAuditLogs: (token) => request(LOGS_API, { token }),
 };

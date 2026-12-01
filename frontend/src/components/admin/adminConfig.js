@@ -7,10 +7,10 @@ export const btnPrimarySm =
 export const btnOutlineSm =
   'cursor-pointer rounded-lg border border-[#cfd8d3] bg-white px-3.5 py-2 text-xs font-semibold text-[#10231b] transition hover:bg-[#f5f7f6]';
 
-export const getAdminMenu = ({ staffCount = 0 } = {}) => [
+export const getAdminMenu = ({ staffCount = 0, catalogCount = 0 } = {}) => [
   { key: 'overview', label: 'Tổng quan hệ thống' },
-  { key: 'accounts', label: 'Tài khoản & Phân quyền', badge: staffCount },
-  { key: 'catalogs', label: 'Danh mục & Mẫu hợp đồng', badge: 4 },
+  { key: 'accounts', label: 'Tài khoản & Phân quyền', badge: staffCount || null },
+  { key: 'catalogs', label: 'Danh mục & Mẫu hợp đồng', badge: catalogCount || null },
   { key: 'reconcile', label: 'Tích hợp API & Đối soát', badge: 2 },
   { key: 'logs', label: 'Nhật ký, Backup & Sự cố' },
 ];
@@ -71,4 +71,37 @@ export const STATUS_BADGE_MAP = {
   Active: 'bg-emerald-50 text-emerald-700',
   'Chờ kích hoạt': 'bg-amber-50 text-amber-700',
   'Đã khóa': 'bg-red-50 text-red-700',
+};
+export const BACKEND_ORIGIN = 'http://localhost:5000';
+
+export const formatCurrency = (value) => {
+  if (value === null || value === undefined || value === '') return '—';
+  return new Intl.NumberFormat('vi-VN', {
+    style: 'currency',
+    currency: 'VND',
+  }).format(Number(value));
+};
+
+export const resolveTemplateUrl = (url) => {
+  if (!url) return null;
+  if (/^https?:\/\//i.test(url)) return url;
+  if (url.startsWith('/uploads/')) return encodeURI(`${BACKEND_ORIGIN}${url}`);
+  return null;
+};
+
+export const getTemplateDisplayName = (url) => {
+  if (!url) return 'Chưa gắn mẫu';
+  try {
+    const clean = url.split('?')[0].split('#')[0];
+    const fileName = clean.substring(clean.lastIndexOf('/') + 1);
+    return decodeURIComponent(fileName) || url;
+  } catch {
+    return url;
+  }
+};
+
+export const CATALOG_STATUS_BADGE_MAP = {
+  'Đang hoạt động': 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  Active: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  'Ẩn / Ngưng cung cấp': 'bg-slate-100 text-slate-600 border-slate-200',
 };

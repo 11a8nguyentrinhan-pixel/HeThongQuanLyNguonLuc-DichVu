@@ -2,6 +2,10 @@ import { useState } from 'react';
 import DashboardLayout from '../components/DashboardLayout';
 import ProfilePanel from '../components/ProfilePanel';
 import { useAuth } from '../context/AuthContext';
+import { useManagerMonitor } from '../hooks/useManagerMonitor';
+import MonitorKanbanKpiTab from '../components/manager/tabs/MonitorKanbanKpiTab';
+import UnblockBackupModal from '../components/manager/modals/UnblockBackupModal';
+import KpiAdjustModal from '../components/manager/modals/KpiAdjustModal';
 
 import {
   cardClass,
@@ -37,6 +41,7 @@ export function ManagerDashboard() {
 
   const qc = useManagerQuotesContracts(token, setNotice);
   const proj = useManagerProjects(token, setNotice);
+  const mon = useManagerMonitor(token, setNotice);
 
   const handleReviewAndRefreshAll = async (requestId, payload) => {
     const ok = await req.handleReviewSubmit(requestId, payload);
@@ -66,6 +71,7 @@ export function ManagerDashboard() {
         if (activeTab === 'overview') setActiveTab('requests');
         else if (activeTab === 'quotes') qc.fetchQuoteContractData();
         else if (activeTab === 'projects') proj.fetchProjectData();
+        else if (activeTab === 'monitor') mon.fetchMonitorData();
         else req.fetchRequests();
       }}
       searchPlaceholder="Tìm hồ sơ yêu cầu, khách hàng, dự án..."
@@ -143,8 +149,27 @@ export function ManagerDashboard() {
           onRefresh={proj.fetchProjectData}
         />
       )}
+      {activeTab === 'monitor' && (
+        <MonitorKanbanKpiTab
+          projects={mon.projects}
+          tasks={mon.filteredTasks}
+          members={mon.members}
+          timesheets={mon.filteredTimesheets}
+          stats={mon.stats}
+          projectFilter={mon.projectFilter}
+          setProjectFilter={mon.setProjectFilter}
+          memberFilter={mon.memberFilter}
+          setMemberFilter={mon.setMemberFilter}
+          loading={mon.loading}
+          submitting={mon.submitting}
+          onOpenResolveModal={(task) => mon.setResolveModal({ open: true, task })}
+          onOpenKpiModal={(task) => mon.setKpiModal({ open: true, task })}
+          onSaveWeeklyRisk={mon.handleUpdateRisk}
+          onRefresh={mon.fetchMonitorData}
+        />
+      )}
 
-      {['monitor', 'qa'].includes(activeTab) && (
+      {['qa'].includes(activeTab) && (
         <div className={`${cardClass} text-xs text-[#6b7c74]`}>
           Phân hệ <strong>{currentMeta.breadcrumb}</strong> sẽ được triển khai ở bước tiếp theo.
         </div>
@@ -194,6 +219,22 @@ export function ManagerDashboard() {
         submitting={proj.submitting}
         onClose={proj.closeTaskModal}
         onSubmit={proj.handleSaveTask}
+      />
+      <UnblockBackupModal
+        open={mon.resolveModal.open}
+        task={mon.resolveModal.task}
+        members={mon.members}
+        submitting={mon.submitting}
+        onClose={() => mon.setResolveModal({ open: false, task: null })}
+        onSubmit={mon.handleResolveTask}
+      />
+
+      <KpiAdjustModal
+        open={mon.kpiModal.open}
+        task={mon.kpiModal.task}
+        submitting={mon.submitting}
+        onClose={() => mon.setKpiModal({ open: false, task: null })}
+        onSubmit={mon.handleAdjustKpi}
       />
       
     </DashboardLayout>

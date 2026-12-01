@@ -17,6 +17,9 @@ import InviteStaffModal from '../components/admin/modals/InviteStaffModal';
 import AccountActionModal from '../components/admin/modals/AccountActionModal';
 import UpdateRoleModal from '../components/admin/modals/UpdateRoleModal';
 
+import { useAdminCatalogs } from '../hooks/useAdminCatalogs';
+import CatalogFormModal from '../components/admin/modals/CatalogFormModal';
+
 export function AdminDashboard() {
   const { user, token } = useAuth();
   const [activeTab, setActiveTab] = useState('overview');
@@ -30,13 +33,21 @@ export function AdminDashboard() {
     setActiveTab,
     fetchAuditLogs,
   });
-
+  const cat = useAdminCatalogs({
+    token,
+    setNotice,
+    fetchAuditLogs,
+  });
   useEffect(() => {
     staff.fetchStaffList();
+    cat.fetchCatalogs();
     fetchAuditLogs();
-  }, [staff.fetchStaffList, fetchAuditLogs]);
+  }, [staff.fetchStaffList, cat.fetchCatalogs, fetchAuditLogs]);
 
-  const menu = getAdminMenu({ staffCount: staff.staffList.length });
+  const menu = getAdminMenu({
+    staffCount: staff.staffList.length,
+    catalogCount: cat.stats.total,
+  });
   const currentMeta = TAB_META[activeTab] || TAB_META.overview;
 
   return (
@@ -50,8 +61,9 @@ export function AdminDashboard() {
       subtitleTag={currentMeta.tag}
       title={currentMeta.title}
       description={currentMeta.desc}
-      primaryActionText="+ Mời nhân sự"
-      onPrimaryAction={() => staff.setIsInviteOpen(true)}
+      onPrimaryAction={() =>
+        activeTab === 'catalogs' ? cat.openCreateModal() : staff.setIsInviteOpen(true)
+      }
       searchPlaceholder="Tìm tài khoản, mã giao dịch, nhật ký..."
     >
       {notice.text && (
@@ -82,7 +94,22 @@ export function AdminDashboard() {
         />
       )}
 
-      {activeTab === 'catalogs' && <ServiceCatalogsTab />}
+      {activeTab === 'catalogs' && (
+        <ServiceCatalogsTab
+          catalogs={cat.filteredCatalogs}
+          stats={cat.stats}
+          loading={cat.loading}
+          submitting={cat.submitting}
+          statusFilter={cat.statusFilter}
+          setStatusFilter={cat.setStatusFilter}
+          searchTerm={cat.searchTerm}
+          setSearchTerm={cat.setSearchTerm}
+          onOpenCreate={cat.openCreateModal}
+          onOpenEdit={cat.openEditModal}
+          onToggleStatus={cat.handleToggleStatus}
+          onRefresh={cat.fetchCatalogs}
+        />
+      )}
 
       {activeTab === 'reconcile' && <PaymentReconcileTab />}
 
@@ -113,6 +140,14 @@ export function AdminDashboard() {
         handleRoleSelectChange={staff.handleRoleSelectChange}
         togglePermissionCheckbox={staff.togglePermissionCheckbox}
         handleConfirmUpdateRole={staff.handleConfirmUpdateRole}
+      />
+      <CatalogFormModal
+        open={cat.catalogModal.open}
+        mode={cat.catalogModal.mode}
+        catalog={cat.catalogModal.catalog}
+        submitting={cat.submitting}
+        onClose={cat.closeModal}
+        onSubmit={cat.handleSaveCatalog}
       />
     </DashboardLayout>
   );

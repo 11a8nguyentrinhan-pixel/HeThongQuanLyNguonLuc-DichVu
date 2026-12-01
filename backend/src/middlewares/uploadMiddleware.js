@@ -105,6 +105,32 @@ const uploadDeliverableFile = multer({
   },
 });
 
+const templateUploadDir = path.join(__dirname, '../../uploads/templates');
+if (!fs.existsSync(templateUploadDir)) {
+  fs.mkdirSync(templateUploadDir, { recursive: true });
+}
 
+const templateStorage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    const subFolder = `${Date.now()}-${Math.round(Math.random() * 1e4)}`;
+    const targetDir = path.join(templateUploadDir, subFolder);
+    fs.mkdirSync(targetDir, { recursive: true });
+    req.uploadSubFolder = subFolder;
+    cb(null, targetDir);
+  },
+  filename: (req, file, cb) => cb(null, sanitizeFileName(file.originalname)),
+});
 
-module.exports = { uploadRequestFile, uploadContractFile, uploadDeliverableFile };
+const uploadTemplateFile = multer({
+  storage: templateStorage,
+  limits: { fileSize: 10 * 1024 * 1024 }, // 10MB
+  fileFilter: (req, file, cb) => {
+    const ext = path.extname(decodeOriginalName(file.originalname)).toLowerCase();
+    if (!allowedExt.includes(ext)) {
+      return cb(new Error('Định dạng tệp không được hỗ trợ (chỉ nhận PDF, Word, Excel, Ảnh, ZIP).'));
+    }
+    cb(null, true);
+  },
+});
+
+module.exports = { uploadRequestFile, uploadContractFile, uploadDeliverableFile, uploadTemplateFile };

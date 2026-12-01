@@ -63,4 +63,24 @@ export const managerService = {
     request(`${PROJECT_API}/tasks`, { method: 'POST', token, body: payload }),
   updateTask: (token, taskId, payload) =>
     request(`${PROJECT_API}/tasks/${taskId}`, { method: 'PATCH', token, body: payload }),
+  // --- Giám sát Kanban, Timesheet & Đánh giá KPI ---
+  getMonitorData: (token) => request(`${PROJECT_API}/monitor/data`, { token }),
+  resolveBlockedTask: (token, taskId, payload) =>
+    request(`${PROJECT_API}/monitor/tasks/${taskId}/resolve`, {
+      method: 'PATCH',
+      token,
+      body: payload,
+    }),
+  adjustTaskKpi: (token, taskId, payload) =>
+    request(`${PROJECT_API}/monitor/tasks/${taskId}/kpi`, {
+      method: 'PATCH',
+      token,
+      body: payload,
+    }),
+  updateWeeklyRisk: (token, projectId, risk_assessment) =>
+    request(`${PROJECT_API}/monitor/projects/${projectId}/risk`, {
+      method: 'PATCH',
+      token,
+      body: { risk_assessment },
+    }),
 };
