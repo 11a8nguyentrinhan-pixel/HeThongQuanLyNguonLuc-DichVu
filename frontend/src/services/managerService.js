@@ -83,4 +83,24 @@ export const managerService = {
       token,
       body: { risk_assessment },
     }),
+    // --- Kiểm duyệt QA, Phản hồi Client & Đóng dự án ---
+  getQaWorkspace: (token) => request(`${PROJECT_API}/qa/workspace`, { token }),
+  reviewDeliverable: (token, deliverableId, payload) =>
+    request(`${PROJECT_API}/qa/deliverables/${deliverableId}/review`, {
+      method: 'PATCH',
+      token,
+      body: payload,
+    }),
+  handleClientFeedback: (token, feedbackId, action) =>
+    request(`${PROJECT_API}/qa/feedbacks/${feedbackId}`, {
+      method: 'PATCH',
+      token,
+      body: { action },
+    }),
+  closeProject: (token, projectId, payload) =>
+    request(`${PROJECT_API}/qa/projects/${projectId}/close`, {
+      method: 'PATCH',
+      token,
+      body: payload,
+    }),
 };

@@ -41,13 +41,19 @@ export const REQUEST_STATUS_BADGE_MAP = {
   'Từ chối': 'bg-rose-50 text-rose-700 border-rose-200',
 };
 
-export const getClientMenu = ({ catalogCount = 0, requestCount = 0, pendingQuotes = 0, } = {}) => [
+export const getClientMenu = ({ 
+  catalogCount = 0, 
+  requestCount = 0, 
+  pendingQuotes = 0, 
+  projectCount = 0,
+  pendingPayments = 0,
+} = {}) => [
   { key: 'overview', label: 'Tổng quan' },
   { key: 'catalogs', label: 'Danh mục dịch vụ', badge: catalogCount || null },
   { key: 'requests', label: 'Yêu cầu của tôi', badge: requestCount || null },
   { key: 'quotes', label: 'Báo giá & Hợp đồng', badge: pendingQuotes || null },
-  { key: 'projects', label: 'Dự án của tôi' },
-  { key: 'payments', label: 'Thanh toán' },
+  { key: 'projects', label: 'Dự án của tôi', badge: projectCount || null },
+ { key: 'payments', label: 'Thanh toán', badge: pendingPayments || null },
   { key: 'deliverables', label: 'Bàn giao & Nghiệm thu' },
 ];
 
@@ -114,4 +120,29 @@ export const CLIENT_CONTRACT_BADGE_MAP = {
   'Đã ký': 'bg-emerald-50 text-emerald-700 border-emerald-200',
   'Đang hiệu lực': 'bg-teal-50 text-teal-700 border-teal-200',
   'Đã đóng': 'bg-zinc-100 text-zinc-600 border-zinc-200',
+};
+export const CLIENT_PROJECT_BADGE_MAP = {
+  'Chờ thanh toán': 'bg-amber-50 text-amber-800 border-amber-200',
+  'Đang triển khai': 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  Active: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  'Đã đóng': 'bg-zinc-100 text-zinc-600 border-zinc-200',
+};
+
+export const MILESTONE_STATUS_BADGE_MAP = {
+  'Chưa bắt đầu': 'bg-slate-100 text-slate-600 border-slate-200',
+  'Đang thực hiện': 'bg-sky-50 text-sky-700 border-sky-200',
+  'Hoàn thành': 'bg-emerald-50 text-emerald-700 border-emerald-200',
+};
+export const PAYMENT_STATUS_BADGE_MAP = {
+  'Chờ thanh toán': 'bg-amber-50 text-amber-800 border-amber-200',
+  'Chờ đối soát': 'bg-sky-50 text-sky-700 border-sky-200',
+  'Lỗi / Thiếu tiền': 'bg-rose-50 text-rose-700 border-rose-200',
+  'Đã thanh toán': 'bg-emerald-50 text-emerald-700 border-emerald-200',
+};
+
+export const getPaymentTurnLabel = (turn) => {
+  if (turn === 1) return 'Đợt 1 · Đặt cọc kích hoạt dự án';
+  if (turn === 2) return 'Đợt 2 · Thanh toán giữa kỳ';
+  if (turn === 3) return 'Đợt 3 · Tất toán nghiệm thu';
+  return `Đợt ${turn} · Thanh toán phụ lục phát sinh`;
 };

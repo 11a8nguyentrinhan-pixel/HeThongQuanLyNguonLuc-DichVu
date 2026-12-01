@@ -21,6 +21,14 @@ import { useClientQuotesContracts } from '../hooks/useClientQuotesContracts';
 import ClientQuotesContractsTab from '../components/client/tabs/ClientQuotesContractsTab';
 import SignContractModal from '../components/client/modals/SignContractModal';
 
+import { useClientProjects } from '../hooks/useClientProjects';
+import ClientProjectsTab from '../components/client/tabs/ClientProjectsTab';
+
+import { useClientPayments } from '../hooks/useClientPayments';
+import ClientPaymentsTab from '../components/client/tabs/ClientPaymentsTab';
+import PaymentActionModal from '../components/client/modals/PaymentActionModal';
+import PaymentReceiptModal from '../components/client/modals/PaymentReceiptModal';
+
 export function ClientDashboard() {
   const { user, token } = useAuth();
   const [activeTab, setActiveTab] = useState('overview');
@@ -33,11 +41,15 @@ export function ClientDashboard() {
   const approvedScopeList = req.requests.filter((r) => r.status === 'Đã chốt phạm vi');
 
   const qc = useClientQuotesContracts(token, setNotice);
+  const proj = useClientProjects(token, setNotice);
+  const pay = useClientPayments(token, setNotice);
 
   const menu = getClientMenu({
     catalogCount: req.catalogs.length,
     requestCount: req.requests.length,
     pendingQuotes: qc.pendingActionCount,
+    projectCount: proj.projects.length,
+    pendingPayments: pay.stats.pendingCount,
   });
   const currentMeta = CLIENT_TAB_META[activeTab] || CLIENT_TAB_META.overview;
 
@@ -185,7 +197,38 @@ export function ClientDashboard() {
         />
       )}
 
-      {['projects', 'payments', 'deliverables'].includes(activeTab) && (
+      {activeTab === 'projects' && (
+        <ClientProjectsTab
+          projects={proj.projects}
+          selectedProjectId={proj.selectedProjectId}
+          onSelectProject={proj.setSelectedProjectId}
+          messages={proj.messages}
+          loading={proj.loading}
+          loadingMessages={proj.loadingMessages}
+          sendingMessage={proj.sendingMessage}
+          onSendMessage={proj.handleSendMessage}
+          onRefresh={proj.fetchProjects}
+          onGoToQuotes={() => setActiveTab('quotes')}
+          onGoToDeliverables={() => setActiveTab('deliverables')}
+          onGoToPayments={() => setActiveTab('payments')}
+          onCreateNewRequest={() => req.openCreateModal(null)}
+        />
+      )}
+
+      {activeTab === 'payments' && (
+        <ClientPaymentsTab
+          contracts={pay.contracts}
+          payments={pay.payments}
+          stats={pay.stats}
+          loading={pay.loading}
+          onOpenPay={pay.openPayModal}
+          onOpenReceipt={(p) => pay.setReceiptModal({ open: true, payment: p })}
+          onRefresh={pay.fetchPayments}
+          onGoToQuotes={() => setActiveTab('quotes')}
+        />
+      )}
+
+      {['deliverables'].includes(activeTab) && (
         <div className={`${cardClass} text-xs text-[#6b7c74]`}>
           Phân hệ <strong>{currentMeta.breadcrumb}</strong> sẽ được kết nối sau khi hoàn tất luồng thẩm định &amp; lập báo giá của Manager.
         </div>
@@ -215,6 +258,24 @@ export function ClientDashboard() {
         submitting={qc.submitting}
         onClose={qc.closeSignModal}
         onConfirmSign={qc.handleSignContract}
+      />
+      <PaymentActionModal
+        open={pay.payModal.open}
+        payment={pay.payModal.payment}
+        defaultMode={pay.payModal.defaultMode}
+        submitting={pay.submitting}
+        onClose={pay.closePayModal}
+        onSubmit={async (paymentId, formData) => {
+          const ok = await pay.handleSubmitPayment(paymentId, formData);
+          if (ok) await proj.fetchProjects();
+          return ok;
+        }}
+      />
+
+      <PaymentReceiptModal
+        open={pay.receiptModal.open}
+        payment={pay.receiptModal.payment}
+        onClose={() => pay.setReceiptModal({ open: false, payment: null })}
       />
     </DashboardLayout>
   );

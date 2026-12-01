@@ -133,4 +133,32 @@ const uploadTemplateFile = multer({
   },
 });
 
-module.exports = { uploadRequestFile, uploadContractFile, uploadDeliverableFile, uploadTemplateFile };
+//Upload chứng từ thanh toán
+const paymentUploadDir = path.join(__dirname, '../../uploads/payments');
+if (!fs.existsSync(paymentUploadDir)) {
+  fs.mkdirSync(paymentUploadDir, { recursive: true });
+}
+
+const paymentStorage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    const subFolder = `${Date.now()}-${Math.round(Math.random() * 1e4)}`;
+    const targetDir = path.join(paymentUploadDir, subFolder);
+    fs.mkdirSync(targetDir, { recursive: true });
+    req.uploadSubFolder = subFolder;
+    cb(null, targetDir);
+  },
+  filename: (req, file, cb) => cb(null, sanitizeFileName(file.originalname)),
+});
+
+const uploadPaymentProofFile = multer({
+  storage: paymentStorage,
+  limits: { fileSize: 10 * 1024 * 1024 }, // 10MB
+  fileFilter: (req, file, cb) => {
+    const ext = path.extname(decodeOriginalName(file.originalname)).toLowerCase();
+    if (!allowedExt.includes(ext)) {
+      return cb(new Error('Định dạng tệp chứng từ không được hỗ trợ (chỉ nhận PDF, Ảnh, Word, ZIP).'));
+    }
+    cb(null, true);
+  },
+});
+module.exports = { uploadRequestFile, uploadContractFile, uploadDeliverableFile, uploadTemplateFile, uploadPaymentProofFile };

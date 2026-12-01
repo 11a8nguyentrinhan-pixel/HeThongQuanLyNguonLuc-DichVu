@@ -1,5 +1,7 @@
 const API_BASE = 'http://localhost:5000/api/service-requests';
 const QUOTE_CONTRACT_API = 'http://localhost:5000/api/quotes-contracts/client';
+const PROJECT_API = 'http://localhost:5000/api/projects';
+const PAYMENT_API = 'http://localhost:5000/api/payments/client';
 
 const getToken = (token) =>
   token || localStorage.getItem('nova_token') || localStorage.getItem('token');
@@ -48,5 +50,24 @@ export const clientService = {
       method: 'PATCH',
       token,
       body: { agreed },
+    }),
+    // --- Dự án của tôi & Trao đổi tiến độ với Manager ---
+  getMyProjects: (token) => request(`${PROJECT_API}/client/my`, { token }),
+  getProjectMessages: (token, projectId) =>
+    request(`${PROJECT_API}/${projectId}/messages`, { token }),
+  sendProjectMessage: (token, projectId, content) =>
+    request(`${PROJECT_API}/${projectId}/messages`, {
+      method: 'POST',
+      token,
+      body: { content },
+    }),
+    // --- Thanh toán & Gửi chứng từ đối soát ---
+  getMyPayments: (token) => request(`${PAYMENT_API}/my`, { token }),
+  submitPayment: (token, paymentId, formData) =>
+    request(`${PAYMENT_API}/${paymentId}/pay`, {
+      method: 'POST',
+      token,
+      body: formData,
+      isFormData: true,
     }),
 };

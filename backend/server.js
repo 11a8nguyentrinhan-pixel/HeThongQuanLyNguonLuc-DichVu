@@ -10,6 +10,8 @@ const quoteContractRoutes = require('./src/routes/quoteContractRoutes');
 const projectTaskRoutes = require('./src/routes/projectTaskRoutes');
 const memberTaskRoutes = require('./src/routes/memberTaskRoutes');
 const catalogRoutes = require('./src/routes/catalogRoutes');
+const paymentRoutes = require('./src/routes/paymentRoutes');
+
 
 
 const app = express();
@@ -31,6 +33,7 @@ app.use('/api/projects', projectTaskRoutes);
 
 app.use('/api/member', memberTaskRoutes);
 app.use('/api/catalogs', catalogRoutes);
+app.use('/api/payments', paymentRoutes);
 
 const PORT = process.env.PORT || 5000;
 app.listen(PORT, () => {

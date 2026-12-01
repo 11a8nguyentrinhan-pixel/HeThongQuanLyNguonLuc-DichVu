@@ -48,13 +48,13 @@ export const SCOPE_BASELINE_TEMPLATE = `
 • Mốc thời gian (Milestones) & Đầu vào Client cần cung cấp: ...
 • Giới hạn chỉnh sửa miễn phí: Tối đa 03 lần chỉnh sửa miễn phí cho mỗi hạng mục/tính năng. Yêu cầu ngoài phạm vi hoặc vượt 3 lần sẽ lập báo giá phụ lục bổ sung.`;
 
-export const getManagerMenu = ({ pendingRequests = 0 } = {}) => [
+export const getManagerMenu = ({ pendingRequests = 0, pendingQa = 0 } = {}) => [
   { key: 'overview', label: 'Dashboard tổng quan' },
   { key: 'requests', label: 'Tiếp nhận yêu cầu', badge: pendingRequests || null },
   { key: 'quotes', label: 'Báo giá & Hợp đồng' },
   { key: 'projects', label: 'Dự án & Phân công' },
   { key: 'monitor', label: 'Giám sát Kanban & KPI' },
-  { key: 'qa', label: 'Kiểm duyệt QA & Bàn giao' },
+  { key: 'qa', label: 'Kiểm duyệt QA & Bàn giao', badge: pendingQa || null },
 ];
 
 export const MANAGER_TAB_META = {
@@ -138,4 +138,18 @@ export const TASK_PRIORITY_BADGE_MAP = {
   'Trung bình': 'bg-sky-50 text-sky-700',
   Cao: 'bg-amber-100 text-amber-800',
   'Khẩn cấp': 'bg-rose-100 text-rose-700',
+};
+export const QA_STATUS_BADGE_MAP = {
+  'Chờ duyệt': 'bg-amber-50 text-amber-800 border-amber-200',
+  Đạt: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  'Đạt QA': 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  'Trả lại sửa': 'bg-rose-50 text-rose-700 border-rose-200',
+  'Chưa đạt': 'bg-rose-50 text-rose-700 border-rose-200',
+};
+
+export const FEEDBACK_STATUS_BADGE_MAP = {
+  'Mới gửi': 'bg-sky-50 text-sky-700 border-sky-200',
+  'Đang sửa': 'bg-amber-50 text-amber-800 border-amber-200',
+  'Chờ duyệt phụ lục': 'bg-purple-50 text-purple-700 border-purple-200',
+  'Hoàn tất': 'bg-emerald-50 text-emerald-700 border-emerald-200',
 };

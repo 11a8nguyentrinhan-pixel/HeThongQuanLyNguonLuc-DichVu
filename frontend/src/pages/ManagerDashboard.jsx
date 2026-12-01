@@ -28,20 +28,30 @@ import ProjectsTasksTab from '../components/manager/tabs/ProjectsTasksTab';
 import CreateProjectModal from '../components/manager/modals/CreateProjectModal';
 import TaskFormModal from '../components/manager/modals/TaskFormModal';
 
+import { useManagerQa } from '../hooks/useManagerQa';
+import QaDeliveryTab from '../components/manager/tabs/QaDeliveryTab';
+import QaReviewModal from '../components/manager/modals/QaReviewModal';
+import CloseProjectModal from '../components/manager/modals/CloseProjectModal';
+
 export function ManagerDashboard() {
   const { user, token } = useAuth();
   const [activeTab, setActiveTab] = useState('overview');
   const [notice, setNotice] = useState({ text: '', type: '' });
 
   const req = useManagerRequests(token, setNotice);
-
-  const menu = getManagerMenu({ pendingRequests: req.stats.pending });
+  
   const currentMeta = MANAGER_TAB_META[activeTab] || MANAGER_TAB_META.overview;
   const currentManagerId = user?.id || user?.user_id;
 
   const qc = useManagerQuotesContracts(token, setNotice);
   const proj = useManagerProjects(token, setNotice);
   const mon = useManagerMonitor(token, setNotice);
+  const qa = useManagerQa(token, setNotice);
+
+   const menu = getManagerMenu({ 
+    pendingRequests: req.stats.pending,
+    pendingQa: qa.stats.pendingQa, 
+  });
 
   const handleReviewAndRefreshAll = async (requestId, payload) => {
     const ok = await req.handleReviewSubmit(requestId, payload);
@@ -72,6 +82,7 @@ export function ManagerDashboard() {
         else if (activeTab === 'quotes') qc.fetchQuoteContractData();
         else if (activeTab === 'projects') proj.fetchProjectData();
         else if (activeTab === 'monitor') mon.fetchMonitorData();
+        else if (activeTab === 'qa') qa.fetchQaData();
         else req.fetchRequests();
       }}
       searchPlaceholder="Tìm hồ sơ yêu cầu, khách hàng, dự án..."
@@ -169,10 +180,21 @@ export function ManagerDashboard() {
         />
       )}
 
-      {['qa'].includes(activeTab) && (
-        <div className={`${cardClass} text-xs text-[#6b7c74]`}>
-          Phân hệ <strong>{currentMeta.breadcrumb}</strong> sẽ được triển khai ở bước tiếp theo.
-        </div>
+      {activeTab === 'qa' && (
+        <QaDeliveryTab
+          deliverables={qa.filteredDeliverables}
+          feedbacks={qa.feedbacks}
+          projects={qa.projects}
+          stats={qa.stats}
+          qaFilter={qa.qaFilter}
+          setQaFilter={qa.setQaFilter}
+          loading={qa.loading}
+          submitting={qa.submitting}
+          onOpenReviewModal={(deliverable) => qa.setReviewModal({ open: true, deliverable })}
+          onHandleFeedback={qa.handleFeedbackAction}
+          onOpenCloseProject={(project) => qa.setCloseModal({ open: true, project })}
+          onRefresh={qa.fetchQaData}
+        />
       )}
 
       <ReviewRequestModal
@@ -235,6 +257,21 @@ export function ManagerDashboard() {
         submitting={mon.submitting}
         onClose={() => mon.setKpiModal({ open: false, task: null })}
         onSubmit={mon.handleAdjustKpi}
+      />
+      <QaReviewModal
+        open={qa.reviewModal.open}
+        deliverable={qa.reviewModal.deliverable}
+        submitting={qa.submitting}
+        onClose={() => qa.setReviewModal({ open: false, deliverable: null })}
+        onSubmit={qa.handleReviewDeliverable}
+      />
+
+      <CloseProjectModal
+        open={qa.closeModal.open}
+        project={qa.closeModal.project}
+        submitting={qa.submitting}
+        onClose={() => qa.setCloseModal({ open: false, project: null })}
+        onSubmit={qa.handleCloseProject}
       />
       
     </DashboardLayout>
