@@ -39,7 +39,7 @@ export function ManagerDashboard() {
   const [notice, setNotice] = useState({ text: '', type: '' });
 
   const req = useManagerRequests(token, setNotice);
-  
+
   const currentMeta = MANAGER_TAB_META[activeTab] || MANAGER_TAB_META.overview;
   const currentManagerId = user?.id || user?.user_id;
 
@@ -158,6 +158,11 @@ export function ManagerDashboard() {
           onCreateTask={proj.openCreateTaskModal}
           onEditTask={proj.openEditTaskModal}
           onRefresh={proj.fetchProjectData}
+          messages={proj.messages}                     
+          loadingMessages={proj.loadingMessages}       
+          sendingMessage={proj.sendingMessage}         
+          onSendMessage={proj.handleSendMessage}       
+          onRefreshMessages={proj.fetchMessages}       
         />
       )}
       {activeTab === 'monitor' && (

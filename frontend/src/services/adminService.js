@@ -1,6 +1,7 @@
 const STAFF_API = 'http://localhost:5000/api/staff';
 const LOGS_API = 'http://localhost:5000/api/logs';
 const CATALOGS_API = 'http://localhost:5000/api/catalogs';
+const PAYMENTS_ADMIN_API = 'http://localhost:5000/api/payments/admin';
 
 const getAuthHeaders = (token, isJson = false) => {
   const authToken =
@@ -65,6 +66,30 @@ export const adminService = {
       method: 'PATCH',
       token,
       body: { status },
+    }),
+    // Đối soát thanh toán & Cấu hình tích hợp API cổng thanh toán
+  getReconcileWorkspace: (token) => request(`${PAYMENTS_ADMIN_API}/workspace`, { token }),
+
+  reconcilePayment: (token, paymentId, payload) =>
+    request(`${PAYMENTS_ADMIN_API}/${paymentId}/reconcile`, {
+      method: 'PATCH',
+      token,
+      body: payload,
+    }),
+
+  saveApiIntegration: (token, payload) =>
+    request(`${PAYMENTS_ADMIN_API}/integrations`, {
+      method: 'POST',
+      token,
+      body: payload,
+      isFormData: payload instanceof FormData,
+    }),
+
+  testApiIntegration: (token, payload) =>
+    request(`${PAYMENTS_ADMIN_API}/integrations/test`, {
+      method: 'POST',
+      token,
+      body: payload,
     }),
   // Nhật ký kiểm toán (Audit Logs)
   getAuditLogs: (token) => request(LOGS_API, { token }),

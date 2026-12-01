@@ -277,6 +277,19 @@ export function ClientDashboard() {
         payment={pay.receiptModal.payment}
         onClose={() => pay.setReceiptModal({ open: false, payment: null })}
       />
+      <PaymentActionModal
+        open={pay.payModal.open}
+        payment={pay.payModal.payment}
+        defaultMode={pay.payModal.defaultMode}
+        gateways={pay.gateways}
+        submitting={pay.submitting}
+        onClose={pay.closePayModal}
+        onSubmit={async (paymentId, formData) => {
+          const ok = await pay.handleSubmitPayment(paymentId, formData);
+          if (ok) await proj.fetchProjects();
+          return ok;
+        }}
+      />
     </DashboardLayout>
   );
 }

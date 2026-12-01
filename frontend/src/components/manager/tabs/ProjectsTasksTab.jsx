@@ -22,15 +22,26 @@ export default function ProjectsTasksTab({
   onCreateTask,
   onEditTask,
   onRefresh,
+  messages = [],
+  loadingMessages = false,
+  sendingMessage = false,
+  onSendMessage,
+  onRefreshMessages,
 }) {
+
   const [subTab, setSubTab] = useState('workspace'); // ready | workspace | workload
   const [expandedHistoryId, setExpandedHistoryId] = useState(null);
-
+  const [replyText, setReplyText] = useState('');
   const selectedProject = projects.find((p) => p.id === selectedProjectId) || projects[0] || null;
   const projectTasks = selectedProject
     ? tasks.filter((t) => t.project_id === selectedProject.id)
     : [];
-
+  const handleReplySubmit = async (e) => {
+    e.preventDefault();
+    if (!selectedProject || !replyText.trim() || !onSendMessage) return;
+    const ok = await onSendMessage(selectedProject.id, replyText);
+    if (ok) setReplyText('');
+  };
   return (
     <div className="space-y-5">
       {/* Thẻ chỉ số nhanh */}
@@ -210,12 +221,14 @@ export default function ProjectsTasksTab({
                               </span>
                             </div>
                             <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#e4e8e5]">
-                              <div
-                                className="h-full rounded-full bg-[#154734]"
-                                style={{ width: `${percent}%` }}
-                              />
+                              <div className="h-full rounded-full bg-[#154734]" style={{ width: `${percent}%` }}/>
+                              </div>
                             </div>
-                          </div>
+                            {Number(pr.unread_messages || 0) > 0 && (
+                            <div className="mt-2 inline-block rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                              {pr.unread_messages} tin nhắn mới từ Client
+                            </div>
+                          )}
                         </button>
                       );
                     })}
@@ -466,6 +479,88 @@ export default function ProjectsTasksTab({
                               );
                             })}
                           </div>
+                        )}
+                      </div>
+                      {/* Khung trao đổi tiến độ trực tiếp với Client */}
+                      <div className={`${cardClass} space-y-3`}>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <h4 className="text-sm font-extrabold text-[#10231b]">
+                              Trao đổi tiến độ trực tiếp với Client ({selectedProject.client_name})
+                            </h4>
+                            <p className="text-[11px] text-[#6b7c74]">
+                              Giải đáp câu hỏi về cột mốc, yêu cầu tài nguyên đầu vào và đồng bộ trực tiếp sang Client Portal.
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => onRefreshMessages?.(selectedProject.id)}
+                            className={btnOutlineSm}
+                          >
+                            Làm mới tin nhắn
+                          </button>
+                        </div>
+
+                        <div className="max-h-72 space-y-2.5 overflow-y-auto rounded-xl border border-[#e4e8e5] bg-[#f8faf8] p-3.5">
+                          {loadingMessages ? (
+                            <p className="py-6 text-center text-xs text-[#6b7c74]">
+                              Đang tải lịch sử trao đổi...
+                            </p>
+                          ) : messages.length === 0 ? (
+                            <p className="py-6 text-center text-xs text-[#6b7c74]">
+                              Chưa có tin nhắn nào giữa bạn và Client trong dự án này.
+                            </p>
+                          ) : (
+                            messages.map((m) => (
+                              <div
+                                key={m.key}
+                                className={`flex flex-col ${m.is_mine ? 'items-end' : 'items-start'}`}
+                              >
+                                <div
+                                  className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs ${
+                                    m.is_mine
+                                      ? 'bg-[#154734] text-white'
+                                      : 'border border-[#dfe4e0] bg-white text-[#10231b]'
+                                  }`}
+                                >
+                                  <div
+                                    className={`mb-0.5 text-[10px] font-bold ${
+                                      m.is_mine ? 'text-emerald-100' : 'text-[#154734]'
+                                    }`}
+                                  >
+                                    {m.sender_name} ({m.sender_role || 'Thành viên'})
+                                  </div>
+                                  <p className="whitespace-pre-line leading-relaxed">{m.content}</p>
+                                </div>
+                                <span className="mt-1 px-1 text-[10px] text-[#7a8b83]">
+                                  {new Date(m.created_at).toLocaleString('vi-VN')}
+                                </span>
+                              </div>
+                            ))
+                          )}
+                        </div>
+
+                        {selectedProject.status !== 'Đã đóng' ? (
+                          <form onSubmit={handleReplySubmit} className="flex flex-wrap gap-2">
+                            <input
+                              type="text"
+                              placeholder={`Nhập phản hồi tiến độ gửi ${selectedProject.client_name}...`}
+                              value={replyText}
+                              onChange={(e) => setReplyText(e.target.value)}
+                              className="min-w-[240px] flex-1 rounded-xl border border-[#dfe4e0] px-3.5 py-2 text-xs outline-none focus:border-[#154734]"
+                            />
+                            <button
+                              type="submit"
+                              disabled={sendingMessage || !replyText.trim()}
+                              className={btnPrimarySm}
+                            >
+                              {sendingMessage ? 'Đang gửi...' : 'Gửi phản hồi Client'}
+                            </button>
+                          </form>
+                        ) : (
+                          <p className="rounded-xl bg-[#f5f7f6] px-3.5 py-2 text-xs text-[#6b7c74]">
+                            Dự án đã đóng nên chỉ giữ lịch sử trao đổi ở chế độ xem.
+                          </p>
                         )}
                       </div>
                     </div>

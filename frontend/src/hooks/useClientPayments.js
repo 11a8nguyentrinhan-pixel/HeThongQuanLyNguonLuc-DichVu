@@ -17,6 +17,7 @@ export function useClientPayments(token, setNotice) {
     open: false,
     payment: null,
   });
+  const [gateways, setGateways] = useState([]);
 
   const fetchPayments = useCallback(async () => {
     setLoading(true);
@@ -25,6 +26,7 @@ export function useClientPayments(token, setNotice) {
       if (ok) {
         setContracts(data.contracts || []);
         setPayments(data.payments || []);
+        setGateways(data.paymentGateways || []);
       } else {
         setNotice?.({
           type: 'error',
@@ -62,8 +64,10 @@ export function useClientPayments(token, setNotice) {
     };
   }, [payments]);
 
-  const openPayModal = (payment, defaultMode = 'gateway') =>
+  const openPayModal = (payment, defaultMode = 'gateway') => {
     setPayModal({ open: true, payment, defaultMode });
+    fetchPayments(); // Tự đồng bộ cấu hình cổng mới nhất từ Admin
+  };
 
   const closePayModal = () =>
     setPayModal({ open: false, payment: null, defaultMode: 'gateway' });
@@ -91,6 +95,7 @@ export function useClientPayments(token, setNotice) {
   return {
     contracts,
     payments,
+    gateways,
     stats,
     loading,
     submitting,

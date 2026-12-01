@@ -20,6 +20,10 @@ import UpdateRoleModal from '../components/admin/modals/UpdateRoleModal';
 import { useAdminCatalogs } from '../hooks/useAdminCatalogs';
 import CatalogFormModal from '../components/admin/modals/CatalogFormModal';
 
+import { useAdminReconcile } from '../hooks/useAdminReconcile';
+import ReconcileActionModal from '../components/admin/modals/ReconcileActionModal';
+import ApiConfigModal from '../components/admin/modals/ApiConfigModal';
+
 export function AdminDashboard() {
   const { user, token } = useAuth();
   const [activeTab, setActiveTab] = useState('overview');
@@ -38,15 +42,22 @@ export function AdminDashboard() {
     setNotice,
     fetchAuditLogs,
   });
+  const rec = useAdminReconcile({
+    token,
+    setNotice,
+    fetchAuditLogs,
+  });
   useEffect(() => {
-    staff.fetchStaffList();
+   staff.fetchStaffList();
     cat.fetchCatalogs();
+    rec.fetchReconcileData();
     fetchAuditLogs();
-  }, [staff.fetchStaffList, cat.fetchCatalogs, fetchAuditLogs]);
+  }, [staff.fetchStaffList, cat.fetchCatalogs, rec.fetchReconcileData, fetchAuditLogs]);
 
   const menu = getAdminMenu({
     staffCount: staff.staffList.length,
     catalogCount: cat.stats.total,
+    reconcileCount: rec.stats.needAction,
   });
   const currentMeta = TAB_META[activeTab] || TAB_META.overview;
 
@@ -111,7 +122,28 @@ export function AdminDashboard() {
         />
       )}
 
-      {activeTab === 'reconcile' && <PaymentReconcileTab />}
+      {activeTab === 'reconcile' && (
+        <PaymentReconcileTab
+          payments={rec.filteredPayments}
+          integrations={rec.integrations}
+          stats={rec.stats}
+          statusFilter={rec.statusFilter}
+          setStatusFilter={rec.setStatusFilter}
+          searchTerm={rec.searchTerm}
+          setSearchTerm={rec.setSearchTerm}
+          loading={rec.loading}
+          submitting={rec.submitting}
+          testingKey={rec.testingKey}
+          onOpenReconcile={(payment, decision) =>
+            rec.setReconcileModal({ open: true, payment, decision })
+          }
+          onOpenApiModal={(integration) =>
+            rec.setApiModal({ open: true, integration })
+          }
+          onTestIntegration={rec.handleTestIntegration}
+          onRefresh={rec.fetchReconcileData}
+        />
+      )}
 
       {activeTab === 'logs' && (
         <AuditLogsTab auditLogs={auditLogs} fetchAuditLogs={fetchAuditLogs} />
@@ -148,6 +180,24 @@ export function AdminDashboard() {
         submitting={cat.submitting}
         onClose={cat.closeModal}
         onSubmit={cat.handleSaveCatalog}
+      />
+      <ReconcileActionModal
+        open={rec.reconcileModal.open}
+        payment={rec.reconcileModal.payment}
+        decision={rec.reconcileModal.decision}
+        submitting={rec.submitting}
+        onClose={() =>
+          rec.setReconcileModal({ open: false, payment: null, decision: 'approve' })
+        }
+        onSubmit={rec.handleConfirmReconcile}
+      />
+
+      <ApiConfigModal
+        open={rec.apiModal.open}
+        integration={rec.apiModal.integration}
+        submitting={rec.submitting}
+        onClose={() => rec.setApiModal({ open: false, integration: null })}
+        onSubmit={rec.handleSaveIntegration}
       />
     </DashboardLayout>
   );

@@ -82,7 +82,11 @@ const getManagerProjectWorkspace = async (req, res) => {
         m.full_name AS manager_name,
         (SELECT COUNT(*) FROM dbo.[tasks] t WHERE t.project_id = pr.id) AS total_tasks,
         (SELECT COUNT(*) FROM dbo.[tasks] t
-          WHERE t.project_id = pr.id AND t.status IN (N'Hoàn thành', N'Đã đóng')) AS done_tasks
+          WHERE t.project_id = pr.id AND t.status IN (N'Hoàn thành', N'Đã đóng')) AS done_tasks,
+        (SELECT COUNT(*) FROM dbo.[messages] msg
+          WHERE msg.project_id = pr.id
+            AND msg.sender_id = ct.client_id
+            AND ISNULL(msg.is_read, 0) = 0) AS unread_messages
       FROM dbo.[projects] pr
       INNER JOIN dbo.[contracts] ct ON pr.contract_id = ct.id
       INNER JOIN dbo.[users] c ON ct.client_id = c.id

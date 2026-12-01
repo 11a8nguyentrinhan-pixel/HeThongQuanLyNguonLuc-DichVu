@@ -10,6 +10,11 @@ export function useManagerProjects(token, setNotice) {
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
+  // State quản lý trao đổi tiến độ 2 chiều với Client
+  const [messages, setMessages] = useState([]);
+  const [loadingMessages, setLoadingMessages] = useState(false);
+  const [sendingMessage, setSendingMessage] = useState(false);
+
   const [projectModal, setProjectModal] = useState({
     open: false,
     mode: 'create', // 'create' | 'edit'
@@ -53,6 +58,34 @@ export function useManagerProjects(token, setNotice) {
   useEffect(() => {
     fetchProjectData();
   }, [fetchProjectData]);
+
+  const fetchMessages = useCallback(
+    async (projectId) => {
+      if (!projectId) {
+        setMessages([]);
+        return;
+      }
+      setLoadingMessages(true);
+      try {
+        const { ok, data } = await managerService.getProjectMessages(token, projectId);
+        if (ok) {
+          setMessages(data.messages || []);
+          setProjects((prev) =>
+            prev.map((p) => (p.id === projectId ? { ...p, unread_messages: 0 } : p))
+          );
+        }
+      } catch (err) {
+        console.error('Lỗi tải tin nhắn dự án (Manager):', err);
+      } finally {
+        setLoadingMessages(false);
+      }
+    },
+    [token]
+  );
+
+  useEffect(() => {
+    fetchMessages(selectedProjectId);
+  }, [selectedProjectId, fetchMessages]);
 
   const openCreateProjectModal = (contract) =>
     setProjectModal({ open: true, mode: 'create', contract, project: null });
@@ -121,6 +154,28 @@ export function useManagerProjects(token, setNotice) {
     }
   };
 
+  const handleSendMessage = async (projectId, content) => {
+    const trimmed = (content || '').trim();
+    if (!trimmed) return false;
+
+    setSendingMessage(true);
+    setNotice?.({ text: '', type: '' });
+    try {
+      const { ok, data } = await managerService.sendProjectMessage(token, projectId, trimmed);
+      if (!ok) {
+        setNotice?.({ type: 'error', text: data.message || 'Gửi phản hồi thất bại.' });
+        return false;
+      }
+      await fetchMessages(projectId);
+      return true;
+    } catch (err) {
+      setNotice?.({ type: 'error', text: err.message || 'Lỗi kết nối máy chủ.' });
+      return false;
+    } finally {
+      setSendingMessage(false);
+    }
+  };
+
   return {
     readyContracts,
     projects,
@@ -130,9 +185,13 @@ export function useManagerProjects(token, setNotice) {
     setSelectedProjectId,
     loading,
     submitting,
+    messages,
+    loadingMessages,
+    sendingMessage,
     projectModal,
     taskModal,
     fetchProjectData,
+    fetchMessages,
     openCreateProjectModal,
     openEditProjectModal,
     closeProjectModal,
@@ -141,5 +200,6 @@ export function useManagerProjects(token, setNotice) {
     closeTaskModal,
     handleSaveProject,
     handleSaveTask,
+    handleSendMessage,
   };
 }

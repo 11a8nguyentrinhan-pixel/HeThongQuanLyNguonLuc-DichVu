@@ -7,11 +7,15 @@ export const btnPrimarySm =
 export const btnOutlineSm =
   'cursor-pointer rounded-lg border border-[#cfd8d3] bg-white px-3.5 py-2 text-xs font-semibold text-[#10231b] transition hover:bg-[#f5f7f6]';
 
-export const getAdminMenu = ({ staffCount = 0, catalogCount = 0 } = {}) => [
+export const getAdminMenu = ({ 
+  staffCount = 0, 
+  catalogCount = 0 ,
+  reconcileCount = 0,
+} = {}) => [
   { key: 'overview', label: 'Tổng quan hệ thống' },
   { key: 'accounts', label: 'Tài khoản & Phân quyền', badge: staffCount || null },
   { key: 'catalogs', label: 'Danh mục & Mẫu hợp đồng', badge: catalogCount || null },
-  { key: 'reconcile', label: 'Tích hợp API & Đối soát', badge: 2 },
+  { key: 'reconcile', label: 'Tích hợp API & Đối soát', badge: reconcileCount || null },
   { key: 'logs', label: 'Nhật ký, Backup & Sự cố' },
 ];
 
@@ -104,4 +108,23 @@ export const CATALOG_STATUS_BADGE_MAP = {
   'Đang hoạt động': 'bg-emerald-50 text-emerald-700 border-emerald-200',
   Active: 'bg-emerald-50 text-emerald-700 border-emerald-200',
   'Ẩn / Ngưng cung cấp': 'bg-slate-100 text-slate-600 border-slate-200',
+};
+export const ADMIN_PAYMENT_STATUS_BADGE = {
+  'Chờ đối soát': 'bg-sky-50 text-sky-700 border-sky-200',
+  'Lỗi / Thiếu tiền': 'bg-rose-50 text-rose-700 border-rose-200',
+  'Chờ thanh toán': 'bg-amber-50 text-amber-800 border-amber-200',
+  'Đã thanh toán': 'bg-emerald-50 text-emerald-700 border-emerald-200',
+};
+
+export const INTEGRATION_STATUS_BADGE = {
+  'Đang kết nối': 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  'Chưa kích hoạt': 'bg-slate-100 text-slate-600 border-slate-200',
+  'Tạm ngưng': 'bg-amber-50 text-amber-800 border-amber-200',
+};
+
+export const getPaymentTurnLabel = (turn) => {
+  if (turn === 1) return 'Đợt 1 · Đặt cọc kích hoạt';
+  if (turn === 2) return 'Đợt 2 · Giữa kỳ';
+  if (turn === 3) return 'Đợt 3 · Tất toán';
+  return `Đợt ${turn} · Phụ lục phát sinh`;
 };

@@ -1,6 +1,7 @@
 const REQUEST_API = 'http://localhost:5000/api/service-requests/manager';
 const QUOTE_CONTRACT_API = 'http://localhost:5000/api/quotes-contracts/manager';
 const PROJECT_API = 'http://localhost:5000/api/projects/manager';
+const PROJECT_ROOT_API = 'http://localhost:5000/api/projects';
 
 const getAuthHeaders = (token, isJson = false) => {
   const authToken =
@@ -102,5 +103,14 @@ export const managerService = {
       method: 'PATCH',
       token,
       body: payload,
+    }),
+    // --- Trao đổi tiến độ 2 chiều với Client theo dự án ---
+  getProjectMessages: (token, projectId) =>
+    request(`${PROJECT_ROOT_API}/${projectId}/messages`, { token }),
+  sendProjectMessage: (token, projectId, content) =>
+    request(`${PROJECT_ROOT_API}/${projectId}/messages`, {
+      method: 'POST',
+      token,
+      body: { content },
     }),
 };
