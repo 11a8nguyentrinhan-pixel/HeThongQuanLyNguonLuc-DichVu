@@ -14,6 +14,7 @@ export default function QuotesContractsTab({
   readyRequests,
   quotations,
   contracts,
+  payments = [],
   loading,
   submitting,
   onCreateQuote,
@@ -22,9 +23,29 @@ export default function QuotesContractsTab({
   onDraftContract,
   onSendContract,
   onRefresh,
+  onResubmitPaymentProof,
 }) {
   const [subTab, setSubTab] = useState('ready'); // ready | quotes | contracts
+    const [proofTarget, setProofTarget] = useState(null);
+  const [proofFile, setProofFile] = useState(null);
+  const [proofTxCode, setProofTxCode] = useState('');
+  const [proofNote, setProofNote] = useState('');
 
+  const handleProofSubmit = async (e) => {
+    e.preventDefault();
+    if (!proofTarget || !proofFile || !onResubmitPaymentProof) return;
+    const fd = new FormData();
+    fd.append('proof_file', proofFile);
+    if (proofTxCode.trim()) fd.append('transaction_code', proofTxCode.trim());
+    if (proofNote.trim()) fd.append('note', proofNote.trim());
+    const ok = await onResubmitPaymentProof(proofTarget.id, fd);
+    if (ok) {
+      setProofTarget(null);
+      setProofFile(null);
+      setProofTxCode('');
+      setProofNote('');
+    }
+  };
   const unquotedCount = readyRequests.filter((r) => Number(r.quote_count) === 0).length;
   const acceptedNoContract = quotations.filter(
     (q) => q.status === 'Chấp nhận' && !q.contract_id
@@ -64,6 +85,7 @@ export default function QuotesContractsTab({
             { key: 'ready', label: `1. Chờ lập báo giá (${readyRequests.length})` },
             { key: 'quotes', label: `2. Báo giá & Phiên bản (${quotations.length})` },
             { key: 'contracts', label: `3. Hợp đồng (${contracts.length})` },
+            { key: 'payments', label: `4. Điều phối thanh toán (${payments.length})` },
           ].map((tab) => (
             <button
               key={tab.key}
@@ -430,6 +452,167 @@ export default function QuotesContractsTab({
                   );
                 })
               )}
+            </div>
+          )}
+          {/* PHÂN MỤC 4: ĐIỀU PHỐI LỘ TRÌNH THANH TOÁN (TỐI ĐA 3 ĐỢT + PHỤ LỤC) */}
+          {subTab === 'payments' && (
+            <div className="space-y-3">
+              <div className="rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-2.5 text-xs text-amber-900">
+                <strong>Phân tách trách nhiệm tài chính:</strong> Manager theo dõi tiến độ các đợt thanh toán và hỗ trợ tải lại chứng từ khi giao dịch bị lỗi/thiếu tiền; quyền xác nhận <strong>Đã thanh toán</strong> thuộc về Admin đối soát độc lập.
+              </div>
+
+              {payments.length === 0 ? (
+                <div className={`${cardClass} py-10 text-center text-xs text-[#6b7c74]`}>
+                  Chưa có lộ trình thanh toán nào (chỉ xuất hiện sau khi Client ký hợp đồng).
+                </div>
+              ) : (
+                payments.map((p) => {
+                  const proofHref = resolveAttachmentUrl(p.proof_file_url);
+                  const canResubmit = ['Chờ thanh toán', 'Lỗi / Thiếu tiền'].includes(p.status);
+                  const turnLabel =
+                    p.payment_turn === 1
+                      ? 'Đợt 1 · Đặt cọc'
+                      : p.payment_turn === 2
+                        ? 'Đợt 2 · Giữa kỳ'
+                        : p.payment_turn === 3
+                          ? 'Đợt 3 · Tất toán'
+                          : `Đợt ${p.payment_turn} · Phụ lục`;
+
+                  return (
+                    <div key={p.id} className={`${cardClass} space-y-2.5 text-xs`}>
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-mono font-extrabold text-[#154734]">
+                              #PAY-{String(p.id).padStart(3, '0')} · {p.contract_code}
+                            </span>
+                            <span className="font-bold text-[#10231b]">{turnLabel}</span>
+                            <span className="rounded-full border border-[#dfe4e0] bg-[#f8faf8] px-2.5 py-0.5 text-[11px] font-bold">
+                              {p.status}
+                            </span>
+                          </div>
+                          <div className="mt-1 text-sm font-extrabold text-[#10231b]">
+                            {formatCurrency(p.amount)}
+                          </div>
+                          <p className="mt-0.5 text-[11px] text-[#6b7c74]">
+                            Khách hàng: <strong>{p.client_name}</strong> ({p.client_phone || p.client_email})
+                            {p.transaction_code ? ` · Mã GD: ${p.transaction_code}` : ''}
+                            {proofHref && (
+                              <>
+                                {' · '}
+                                <a
+                                  href={proofHref}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="font-bold text-[#154734] underline"
+                                >
+                                  📎 {getAttachmentName(p.proof_file_url)} ↗
+                                </a>
+                              </>
+                            )}
+                          </p>
+                        </div>
+
+                        {canResubmit && (
+                          <button
+                            type="button"
+                            disabled={submitting}
+                            onClick={() => {
+                              setProofTarget(p);
+                              setProofTxCode(p.transaction_code || '');
+                              setProofNote('');
+                              setProofFile(null);
+                            }}
+                            className={btnPrimarySm}
+                          >
+                            Bổ sung chứng từ gửi Admin
+                          </button>
+                        )}
+                      </div>
+
+                      {p.reconcile_note && (
+                        <div
+                          className={`rounded-xl px-3 py-2 text-[11px] ${
+                            p.status === 'Lỗi / Thiếu tiền'
+                              ? 'border border-rose-200 bg-rose-50 text-rose-800'
+                              : 'bg-[#f8faf8] text-[#3a4d44]'
+                          }`}
+                        >
+                          <strong>Ghi chú đối soát: </strong>
+                          {p.reconcile_note}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          )}
+
+          {/* MODAL MANAGER BỔ SUNG CHỨNG TỪ CHO ADMIN ĐỐI SOÁT */}
+          {proofTarget && (
+            <div
+              onClick={() => setProofTarget(null)}
+              className="fixed inset-0 z-50 flex items-center justify-center bg-[#0d2b1f]/55 p-4 backdrop-blur-xs"
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"
+              >
+                <h3 className="text-base font-extrabold text-[#10231b]">
+                  Bổ sung chứng từ đối soát · {proofTarget.contract_code} (Đợt {proofTarget.payment_turn})
+                </h3>
+                <p className="mt-1 text-xs text-[#6b7c74]">
+                  Số tiền: <strong>{formatCurrency(proofTarget.amount)}</strong> · Gửi lại cho Admin kiểm tra sao kê.
+                </p>
+
+                <form onSubmit={handleProofSubmit} className="mt-4 space-y-3 text-xs">
+                  <div>
+                    <label className="mb-1 block font-bold text-[#1d332a]">
+                      Ảnh biên lai / Sao kê chuyển khoản *
+                    </label>
+                    <input
+                      type="file"
+                      accept=".png,.jpg,.jpeg,.pdf"
+                      required
+                      onChange={(e) => setProofFile(e.target.files?.[0] || null)}
+                      className="w-full rounded-xl border border-[#dfe4e0] p-2 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block font-bold text-[#1d332a]">
+                      Mã giao dịch (nếu có cập nhật)
+                    </label>
+                    <input
+                      type="text"
+                      value={proofTxCode}
+                      onChange={(e) => setProofTxCode(e.target.value)}
+                      placeholder="VD: FT2612345678"
+                      className="w-full rounded-xl border border-[#dfe4e0] px-3 py-2 outline-none focus:border-[#154734]"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block font-bold text-[#1d332a]">
+                      Ghi chú gửi Admin đối soát
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={proofNote}
+                      onChange={(e) => setProofNote(e.target.value)}
+                      placeholder="VD: Client đã chuyển bù phần thiếu, đính kèm biên lai mới..."
+                      className="w-full rounded-xl border border-[#dfe4e0] px-3 py-2 outline-none focus:border-[#154734]"
+                    />
+                  </div>
+                  <div className="flex justify-end gap-2 pt-2">
+                    <button type="button" onClick={() => setProofTarget(null)} className={btnOutlineSm}>
+                      Hủy
+                    </button>
+                    <button type="submit" disabled={submitting} className={btnPrimarySm}>
+                      {submitting ? 'Đang gửi...' : 'Gửi Admin đối soát lại'}
+                    </button>
+                  </div>
+                </form>
+              </div>
             </div>
           )}
         </>

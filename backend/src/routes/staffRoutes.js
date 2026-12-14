@@ -17,7 +17,7 @@ router.use(verifyToken, authorizeRoles('Admin'));
 router.get('/', getStaffList);
 router.post('/invite', inviteStaff);
 router.post('/:id/resend-invite',resendInvite);
-router.get('/:id/cancel-invite', cancelInvite);
+router.delete('/:id/cancel-invite', cancelInvite);
 
 //Quản lý trạng thái & Phân quyền
 router.patch('/:id/status', updateStaffStatus);

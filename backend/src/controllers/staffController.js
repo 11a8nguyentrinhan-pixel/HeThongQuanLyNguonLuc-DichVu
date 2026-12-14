@@ -6,7 +6,7 @@ const{ sendStaffInvitationEmail, sendRoleUpdatedEmail } = require('../utils/emai
 const { writeSystemLog, getClientIp}= require('../utils/auditLogger');
 const { generateNextUserId }= require('../utils/userIdGenerator');
 
-// ADMIN LẤY DANH SÁCH NHÂN SỰ NỘI BỘ (Manager & Member)
+//1.ADMIN LẤY DANH SÁCH NHÂN SỰ NỘI BỘ (Manager & Member)
 const getStaffList = async (req, res) => {
     try {
         const pool = await connectDB();
@@ -32,7 +32,7 @@ const getStaffList = async (req, res) => {
     }
 };
 
-// ADMIN Tạo tài khoản cho nhân sự
+//2.ADMIN Tạo tài khoản cho nhân sự
 const inviteStaff = async (req, res) => {
     try {
         const full_name = (req.body.full_name || req.body.fullname || '').trim();
@@ -204,10 +204,16 @@ const cancelInvite = async (req, res) => {
 // ADMIN KHÓA / KHÔI PHỤC TÀI KHOẢN
 const updateStaffStatus = async (req, res) => {
     try {
-        const targetId = Number(req.params.id);
+        const targetId = String(req.params.id || '').trim();
+        const currentAdminId = String(req.user?.id ?? req.user?.user_id ?? '').trim();
         const { action, reason, isEligible } = req.body;
-        // action: 'lock' | 'restore'
-        const clientIp = getClientIp(req);
+        const clientIp = (req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '127.0.0.1')
+            .toString()
+            .replace('::ffff:', '');
+
+        if (!targetId) {
+            return res.status(400).json({ message: 'Mã tài khoản nhân sự không hợp lệ.' });
+        }
 
         if (!['lock', 'restore'].includes(action)) {
             return res.status(400).json({ message: 'Thao tác không hợp lệ.' });
@@ -217,13 +223,12 @@ const updateStaffStatus = async (req, res) => {
             return res.status(400).json({ message: 'Vui lòng chọn hoặc nhập lý do thực hiện thao tác.' });
         }
 
-        if (req.user && Number(req.user.id) === targetId) {
+        if (currentAdminId && currentAdminId === targetId) {
             return res.status(400).json({ message: 'Bạn không thể tự khóa tài khoản Quản trị viên của chính mình.' });
         }
 
         const pool = await connectDB();
 
-        // Lấy thông tin nhân sự cần xử lý
         const staffResult = await pool.request()
             .input('id', sql.VarChar(20), targetId)
             .query(`
@@ -239,181 +244,194 @@ const updateStaffStatus = async (req, res) => {
 
         const staff = staffResult.recordset[0];
 
-        // NHÁNH 1: KHÓA / NGƯNG KÍCH HOẠT TÀI KHOẢN
         if (action === 'lock') {
             await pool.request()
                 .input('id', sql.VarChar(20), targetId)
-                .input('status', sql.NVarChar, 'Đã khóa')
+                .input('status', sql.NVarChar(50), 'Đã khóa')
                 .query('UPDATE dbo.[users] SET status = @status WHERE id = @id');
 
             await writeSystemLog(pool, {
-                actorId: req.user?.id,
+                actorId: currentAdminId,
                 category: 'Audit Trail',
-                detail: `[Khóa tài khoản] Admin khóa TK ${staff.full_name} (${staff.email} - ${staff.role}). Lý do: ${reason.trim()}. Đã thu hồi phiên & bảo toàn lịch sử dự án cũ.`,
+                detail: `[Khóa tài khoản] Admin khóa TK ${staff.full_name} (${staff.id} - ${staff.email} - ${staff.role}). Lý do: ${reason.trim()}. Đã thu hồi phiên & bảo toàn lịch sử dự án cũ.`,
                 ipAddress: clientIp,
             });
 
             return res.status(200).json({
-                message: `Đã khóa tài khoản ${staff.full_name}, thu hồi phiên đăng nhập tức thì và bảo toàn toàn bộ lịch sử công việc cũ.`
+                message: `Đã khóa tài khoản ${staff.full_name} (${staff.id}), thu hồi phiên đăng nhập tức thì và bảo toàn toàn bộ lịch sử công việc cũ.`,
             });
         }
 
-        // NHÁNH 2: KHÔI PHỤC TÀI KHOẢN (KIỂM TRA ĐIỀU KIỆN KHÔI PHỤC)
         if (action === 'restore') {
             if (isEligible === false) {
-                // Không đủ điều kiện -> Giữ nguyên trạng thái khóa & Ghi nhật ký từ chối
                 await writeSystemLog(pool, {
-                    actorId: req.user?.id,
+                    actorId: currentAdminId,
                     category: 'Audit Trail',
-                    detail: `[Từ chối khôi phục] Giữ nguyên trạng thái khóa đối với ${staff.full_name} (${staff.email}). Lý do không đủ điều kiện: ${reason.trim()}.`,
+                    detail: `[Từ chối khôi phục] Giữ nguyên trạng thái khóa đối với ${staff.full_name} (${staff.id} - ${staff.email}). Lý do không đủ điều kiện: ${reason.trim()}.`,
                     ipAddress: clientIp,
                 });
 
                 return res.status(400).json({
-                    message: `Đã từ chối khôi phục (không đủ điều kiện) và giữ nguyên trạng thái khóa cho ${staff.full_name}.`
+                    message: `Đã từ chối khôi phục (không đủ điều kiện) và giữ nguyên trạng thái khóa cho ${staff.full_name}.`,
                 });
             }
 
-            // Đủ điều kiện -> Mở khóa sang Active & Cấp lại quyền
             await pool.request()
                 .input('id', sql.VarChar(20), targetId)
-                .input('status', sql.NVarChar, 'Active')
+                .input('status', sql.NVarChar(50), 'Active')
                 .query('UPDATE dbo.[users] SET status = @status WHERE id = @id');
 
             await writeSystemLog(pool, {
-                actorId: req.user?.id,
+                actorId: currentAdminId,
                 category: 'Audit Trail',
-                detail: `[Khôi phục tài khoản] Admin mở khóa Active & cấp lại quyền ${staff.role} cho ${staff.full_name} (${staff.email}). Căn cứ: ${reason.trim()}.`,
+                detail: `[Khôi phục tài khoản] Admin mở khóa Active & cấp lại quyền ${staff.role} cho ${staff.full_name} (${staff.id} - ${staff.email}). Căn cứ: ${reason.trim()}.`,
                 ipAddress: clientIp,
             });
 
             return res.status(200).json({
-                message: `Đã khôi phục tài khoản ${staff.full_name} sang trạng thái Active và cấp lại quyền ${staff.role}.`
+                message: `Đã khôi phục tài khoản ${staff.full_name} (${staff.id}) sang trạng thái Active và cấp lại quyền ${staff.role}.`,
             });
         }
     } catch (error) {
         console.error('Lỗi khóa/khôi phục tài khoản:', error);
-        return res.status(500).json({ message: 'Lỗi máy chủ khi xử lý trạng thái tài khoản.' });
+        return res.status(500).json({ message: `Lỗi máy chủ khi xử lý trạng thái tài khoản: ${error.message}` });
     }
 };
 // ADMIN CẬP NHẬT ROLE NHÂN SỰ (QUÉT XUNG ĐỘT QUYỀN & GHI AUDIT LOG)
+// ADMIN CẬP NHẬT ROLE NHÂN SỰ (QUÉT XUNG ĐỘT QUYỀN & GHI AUDIT LOG)
 const updateStaffRole = async (req, res) => {
-    try {
-        const targetId = Number(req.params.id);
-        const { newRole, reason, permissions = [] } = req.body;
-        const clientIp = getClientIp(req);
+  try {
+    const targetId = String(req.params.id || '').trim();
+    const currentAdminId = String(req.user?.id ?? req.user?.user_id ?? '').trim();
+    const { newRole, reason, permissions = [] } = req.body;
+    const clientIp =
+      typeof getClientIp === 'function'
+        ? getClientIp(req)
+        : (req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '127.0.0.1')
+            .toString()
+            .replace('::ffff:', '');
 
-        if (!['Manager', 'Member'].includes(newRole)) {
-            return res.status(400).json({ message: 'Vai trò mới chỉ được phép là Manager hoặc Member.' });
-        }
-        if (!reason || !reason.trim()) {
-            return res.status(400).json({ message: 'Vui lòng nhập lý do cập nhật Role.' });
-        }
-        if (req.user && Number(req.user.id) === targetId) {
-            return res.status(400).json({ message: 'Không thể tự thay đổi Role của tài khoản Admin đang đăng nhập.' });
-        }
-
-        const pool = await connectDB();
-
-        // 1. Lấy thông tin nhân sự hiện tại
-        const userResult = await pool.request()
-            .input('id', sql.VarChar(20), targetId)
-            .query(`
-                SELECT u.id, u.full_name, u.email, u.status, r.role_name AS currentRole
-                FROM dbo.[users] u
-                INNER JOIN dbo.[roles] r ON u.role_id = r.id
-                WHERE u.id = @id
-            `);
-
-        if (userResult.recordset.length === 0) {
-            return res.status(404).json({ message: 'Không tìm thấy nhân sự.' });
-        }
-
-        const staff = userResult.recordset[0];
-        if (staff.status === 'Đã khóa') {
-            return res.status(400).json({
-                message: 'Tài khoản đang bị khóa. Vui lòng khôi phục tài khoản trước khi cập nhật Role.'
-            });
-        }
-
-        // 2. QUÉT XUNG ĐỘT QUYỀN TRUY CẬP (Conflict Detection)
-        // 2a. Xung đột ma trận phân tách trách nhiệm (Member không được giữ quyền duyệt QA / Hợp đồng / Đối soát)
-        const managerOnlyPerms = ['approve_qa', 'manage_contracts', 'reconcile_payment'];
-        const conflictPerms = permissions.filter((p) => managerOnlyPerms.includes(p));
-
-        if (newRole === 'Member' && conflictPerms.length > 0) {
-            return res.status(409).json({
-                conflict: true,
-                message: `Xung đột phân quyền RBAC: Vai trò Member không được phép kiêm nhiệm quyền quản lý/kiểm duyệt (${conflictPerms.join(', ')}). Vui lòng bỏ chọn các quyền xung đột hoặc chọn Role Manager.`
-            });
-        }
-
-        // 2b. Xung đột công việc đang mở khi hạ quyền từ Manager -> Member
-        if (staff.currentRole === 'Manager' && newRole === 'Member') {
-            const activeWorkCheck = await pool.request()
-                .input('manager_id', sql.VarChar(20), targetId)
-                .query(`
-                    SELECT
-                        (CASE WHEN OBJECT_ID('dbo.projects', 'U') IS NOT NULL
-                            THEN (SELECT COUNT(*) FROM dbo.[projects] WHERE manager_id = @manager_id AND status NOT IN (N'Hoàn thành', N'Đã đóng', N'Đã hủy'))
-                            ELSE 0 END) AS open_projects,
-                        (CASE WHEN OBJECT_ID('dbo.service_requests', 'U') IS NOT NULL
-                            THEN (SELECT COUNT(*) FROM dbo.[service_requests] WHERE manager_id = @manager_id AND status NOT IN (N'Hoàn thành', N'Đã đóng', N'Từ chối', N'Đã hủy'))
-                            ELSE 0 END) AS open_requests
-                `);
-
-            const { open_projects, open_requests } = activeWorkCheck.recordset[0];
-            if (open_projects > 0 || open_requests > 0) {
-                return res.status(409).json({
-                    conflict: true,
-                    message: `Xung đột dữ liệu vận hành: ${staff.full_name} đang phụ trách ${open_projects} dự án và ${open_requests} yêu cầu dịch vụ chưa đóng. Vui lòng bàn giao cho Manager khác trước khi hạ xuống Member.`
-                });
-            }
-        }
-
-        // 3. Lấy role_id mới từ bảng dbo.roles
-        const roleResult = await pool.request()
-            .input('role_name', sql.NVarChar, newRole)
-            .query('SELECT id FROM dbo.[roles] WHERE role_name = @role_name');
-
-        if (roleResult.recordset.length === 0) {
-            return res.status(400).json({ message: `Không tìm thấy vai trò ${newRole} trong bảng roles.` });
-        }
-
-        const newRoleId = roleResult.recordset[0].id;
-
-        // 4. Cập nhật Role mới vào dbo.users (giữ nguyên toàn bộ lịch sử công việc cũ)
-        await pool.request()
-            .input('id', sql.VarChar(20), targetId)
-            .input('role_id', sql.Int, newRoleId)
-            .query('UPDATE dbo.[users] SET role_id = @role_id WHERE id = @id');
-
-        // 5. Ghi nhận vết thay đổi vào dbo.system_logs
-        await writeSystemLog(pool, {
-            actorId: req.user?.id,
-            category: 'Audit Trail',
-            detail: `[Cập nhật Role] Admin đổi vai trò của ${staff.full_name} (${staff.email}) từ ${staff.currentRole} sang ${newRole}. Lý do: ${reason.trim()}.`,
-            ipAddress: clientIp,
-        });
-
-        // 6. Gửi Email thông báo cập nhật quyền cho nhân sự
-        const mailResult = await sendRoleUpdatedEmail({
-            toEmail: staff.email,
-            fullName: staff.full_name,
-            oldRole: staff.currentRole,
-            newRole,
-            reason: reason.trim(),
-        });
-
-        return res.status(200).json({
-            message: mailResult.sent
-                ? `Đã cập nhật Role của ${staff.full_name} sang ${newRole}, ghi nhật ký và gửi email thông báo!`
-                : `Đã cập nhật Role của ${staff.full_name} sang ${newRole} và ghi nhật ký kiểm toán.`,
-        });
-    } catch (error) {
-        console.error('Lỗi cập nhật Role:', error);
-        return res.status(500).json({ message: 'Lỗi máy chủ khi cập nhật phân quyền.' });
+    if (!targetId) {
+      return res.status(400).json({ message: 'Mã nhân sự không hợp lệ.' });
     }
+    if (!['Manager', 'Member'].includes(newRole)) {
+      return res.status(400).json({ message: 'Vai trò mới chỉ được phép là Manager hoặc Member.' });
+    }
+    if (!reason || !reason.trim()) {
+      return res.status(400).json({ message: 'Vui lòng nhập lý do cập nhật Role.' });
+    }
+    if (currentAdminId && currentAdminId === targetId) {
+      return res.status(400).json({
+        message: 'Không thể tự thay đổi Role của tài khoản Admin đang đăng nhập.',
+      });
+    }
+
+    const pool = await connectDB();
+
+    // 1. Lấy thông tin nhân sự hiện tại (dùng sql.VarChar(20))
+    const userResult = await pool
+      .request()
+      .input('id', sql.VarChar(20), targetId)
+      .query(`
+        SELECT u.id, u.full_name, u.email, u.status, r.role_name AS currentRole
+        FROM dbo.[users] u
+        INNER JOIN dbo.[roles] r ON u.role_id = r.id
+        WHERE u.id = @id
+      `);
+
+    if (userResult.recordset.length === 0) {
+      return res.status(404).json({ message: 'Không tìm thấy nhân sự.' });
+    }
+
+    const staff = userResult.recordset[0];
+    if (staff.status === 'Đã khóa') {
+      return res.status(400).json({
+        message: 'Tài khoản đang bị khóa. Vui lòng khôi phục tài khoản trước khi cập nhật Role.',
+      });
+    }
+
+    // 2. QUÉT XUNG ĐỘT QUYỀN TRUY CẬP (Conflict Detection)
+    const managerOnlyPerms = ['approve_qa', 'manage_contracts', 'reconcile_payment'];
+    const conflictPerms = permissions.filter((p) => managerOnlyPerms.includes(p));
+
+    if (newRole === 'Member' && conflictPerms.length > 0) {
+      return res.status(409).json({
+        conflict: true,
+        message: `Xung đột phân quyền RBAC: Vai trò Member không được phép kiêm nhiệm quyền quản lý/kiểm duyệt (${conflictPerms.join(', ')}). Vui lòng bỏ chọn các quyền xung đột hoặc chọn Role Manager.`,
+      });
+    }
+
+    // 2b. Xung đột công việc đang mở khi hạ quyền từ Manager -> Member (dùng sql.VarChar(20))
+    if (staff.currentRole === 'Manager' && newRole === 'Member') {
+      const activeWorkCheck = await pool
+        .request()
+        .input('manager_id', sql.VarChar(20), targetId)
+        .query(`
+          SELECT
+            (CASE WHEN OBJECT_ID('dbo.projects', 'U') IS NOT NULL
+              THEN (SELECT COUNT(*) FROM dbo.[projects] WHERE manager_id = @manager_id AND status NOT IN (N'Hoàn thành', N'Đã đóng', N'Đã hủy'))
+              ELSE 0 END) AS open_projects,
+            (CASE WHEN OBJECT_ID('dbo.service_requests', 'U') IS NOT NULL
+              THEN (SELECT COUNT(*) FROM dbo.[service_requests] WHERE manager_id = @manager_id AND status NOT IN (N'Hoàn thành', N'Đã đóng', N'Từ chối', N'Đã hủy'))
+              ELSE 0 END) AS open_requests
+        `);
+
+      const { open_projects, open_requests } = activeWorkCheck.recordset[0];
+      if (open_projects > 0 || open_requests > 0) {
+        return res.status(409).json({
+          conflict: true,
+          message: `Xung đột dữ liệu vận hành: ${staff.full_name} đang phụ trách ${open_projects} dự án và ${open_requests} yêu cầu dịch vụ chưa đóng. Vui lòng bàn giao cho Manager khác trước khi hạ xuống Member.`,
+        });
+      }
+    }
+
+    // 3. Lấy role_id mới từ bảng dbo.roles
+    const roleResult = await pool
+      .request()
+      .input('role_name', sql.NVarChar(50), newRole)
+      .query('SELECT id FROM dbo.[roles] WHERE role_name = @role_name');
+
+    if (roleResult.recordset.length === 0) {
+      return res.status(400).json({ message: `Không tìm thấy vai trò ${newRole} trong bảng roles.` });
+    }
+
+    const newRoleId = roleResult.recordset[0].id;
+
+    // 4. Cập nhật Role mới vào dbo.users (dùng sql.VarChar(20) cho id)
+    await pool
+      .request()
+      .input('id', sql.VarChar(20), targetId)
+      .input('role_id', sql.Int, newRoleId)
+      .query('UPDATE dbo.[users] SET role_id = @role_id WHERE id = @id');
+
+    // 5. Ghi nhận vết thay đổi vào dbo.system_logs
+    await writeSystemLog(pool, {
+      actorId: currentAdminId,
+      category: 'Audit Trail',
+      detail: `[Cập nhật Role] Admin đổi vai trò của ${staff.full_name} (${staff.id} - ${staff.email}) từ ${staff.currentRole} sang ${newRole}. Lý do: ${reason.trim()}.`,
+      ipAddress: clientIp,
+    });
+
+    // 6. Gửi Email thông báo cập nhật quyền cho nhân sự
+    const mailResult = await sendRoleUpdatedEmail({
+      toEmail: staff.email,
+      fullName: staff.full_name,
+      oldRole: staff.currentRole,
+      newRole,
+      reason: reason.trim(),
+    });
+
+    return res.status(200).json({
+      message: mailResult?.sent
+        ? `Đã cập nhật Role của ${staff.full_name} (${staff.id}) sang ${newRole}, ghi nhật ký và gửi email thông báo!`
+        : `Đã cập nhật Role của ${staff.full_name} (${staff.id}) sang ${newRole} và ghi nhật ký kiểm toán.`,
+    });
+  } catch (error) {
+    console.error('Lỗi cập nhật Role:', error);
+    return res.status(500).json({
+      message: `Lỗi máy chủ khi cập nhật phân quyền: ${error.message}`,
+    });
+  }
 };
 
 module.exports={

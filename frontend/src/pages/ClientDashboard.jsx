@@ -28,6 +28,7 @@ import { useClientPayments } from '../hooks/useClientPayments';
 import ClientPaymentsTab from '../components/client/tabs/ClientPaymentsTab';
 import PaymentActionModal from '../components/client/modals/PaymentActionModal';
 import PaymentReceiptModal from '../components/client/modals/PaymentReceiptModal';
+import DeliveriesTab from '../components/client/tabs/DeliveriesTab';
 
 export function ClientDashboard() {
   const { user, token } = useAuth();
@@ -228,10 +229,8 @@ export function ClientDashboard() {
         />
       )}
 
-      {['deliverables'].includes(activeTab) && (
-        <div className={`${cardClass} text-xs text-[#6b7c74]`}>
-          Phân hệ <strong>{currentMeta.breadcrumb}</strong> sẽ được kết nối sau khi hoàn tất luồng thẩm định &amp; lập báo giá của Manager.
-        </div>
+      {activeTab === 'deliverables' && (
+        <DeliveriesTab token={token} onNavigateTab={setActiveTab} />
       )}
 
       {activeTab === 'profile' && <ProfilePanel user={user} />}
@@ -259,19 +258,7 @@ export function ClientDashboard() {
         onClose={qc.closeSignModal}
         onConfirmSign={qc.handleSignContract}
       />
-      <PaymentActionModal
-        open={pay.payModal.open}
-        payment={pay.payModal.payment}
-        defaultMode={pay.payModal.defaultMode}
-        submitting={pay.submitting}
-        onClose={pay.closePayModal}
-        onSubmit={async (paymentId, formData) => {
-          const ok = await pay.handleSubmitPayment(paymentId, formData);
-          if (ok) await proj.fetchProjects();
-          return ok;
-        }}
-      />
-
+      
       <PaymentReceiptModal
         open={pay.receiptModal.open}
         payment={pay.receiptModal.payment}

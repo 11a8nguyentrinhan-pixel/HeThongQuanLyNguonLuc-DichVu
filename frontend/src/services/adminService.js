@@ -91,6 +91,16 @@ export const adminService = {
       token,
       body: payload,
     }),
-  // Nhật ký kiểm toán (Audit Logs)
-  getAuditLogs: (token) => request(LOGS_API, { token }),
+  // Nhật ký kiểm toán, Tổng quan thật, Sao lưu & Xử lý sự cố
+  getAuditLogs: (token, category = 'ALL') =>
+    request(`${LOGS_API}${category && category !== 'ALL' ? `?category=${encodeURIComponent(category)}` : ''}`, {
+      token,
+    }),
+  getOverviewStats: (token) => request(`${LOGS_API}/overview`, { token }),
+  createBackup: (token, note = '') =>
+    request(`${LOGS_API}/backup`, { method: 'POST', token, body: { note } }),
+  restoreBackup: (token, payload) =>
+    request(`${LOGS_API}/restore`, { method: 'POST', token, body: payload }),
+  reportIncident: (token, payload) =>
+    request(`${LOGS_API}/incidents`, { method: 'POST', token, body: payload }),
 };

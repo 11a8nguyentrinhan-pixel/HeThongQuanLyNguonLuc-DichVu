@@ -4,39 +4,38 @@ const jwt = require('jsonwebtoken');
 
 const { sendPasswordResetEmail } = require('../utils/emailService');
 const { generateNextUserId } = require('../utils/userIdGenerator');
+const { NVarChar } = require('mssql');
 
 const JWT_SECRET = process.env.JWT_SECRET || 'NovaWorks_Secret_2026';
 
 // Helper kiểm tra định dạng email
 const isValidEmail = (email) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 
+//Khai báo bộ đếm 
+const MAX_RESET_ATTEMPTS = 5;
+const resetAttemptMap = new Map();
 //1. Đăng ký tài khoản danh cho Client
 const signup = async(req, res) => {
     try {
-        const newId = await generateNextUserId(pool, 'Client');
         const full_name = (req.body.full_name || req.body.fullname || '').trim();
         const email = (req.body.email || '').trim().toLowerCase();
         const phone = (req.body.phone || '').trim();
         const password = req.body.password || '';
-
         // Kiểm tra dữ liệu đầu vào
         if (!full_name || !email || !phone || !password) {
             return res.status(400).json({ message: 'Vui lòng nhập đầy đủ họ tên, email, số điện thoại và mật khẩu.' });
         }
-
         if (!isValidEmail(email)) {
             return res.status(400).json({ message: 'Địa chỉ email không đúng định dạng.' });
         }
         if(phone.length!=10){
             return res.status(400).json({message: 'Số điện thoại phải 10 số.'});
         }
-
         if (password.length < 6) {
             return res.status(400).json({ message: 'Mật khẩu phải có tối thiểu 6 ký tự.' });
         }
-
         const pool = await connectDB();
-
+        const newId = await generateNextUserId(pool, 'Client');
         // Kiểm tra email đã tồn tại trong bảng users chưa
         const checkExist = await pool.request()
             .input('email', sql.VarChar, email)
@@ -54,14 +53,13 @@ const signup = async(req, res) => {
         if (roleResult.recordset.length === 0) {
             return res.status(500).json({ message: 'Chưa khởi tạo vai trò Client trong bảng role.' });
         }
-
         const clientRole = roleResult.recordset[0];
 
         // Mã hóa mật khẩu trước khi lưu
         const salt = await bcrypt.genSalt(10);
         const hashedPassword = await bcrypt.hash(password, salt);
 
-        // Lưu vào bảng users theo schema mới
+        //Lưu vào bảng users theo schema mới
         const insertResult = await pool.request()
             .input('id', sql.VarChar(20), newId)
             .input('role_id', sql.Int, clientRole.id)
@@ -75,7 +73,6 @@ const signup = async(req, res) => {
                 OUTPUT INSERTED.id, INSERTED.role_id, INSERTED.full_name, INSERTED.email, INSERTED.phone, INSERTED.status, INSERTED.created_at
                 VALUES (@id, @role_id, @full_name, @email, @password, @phone, @status)
             `);
-
         const newUser = insertResult.recordset[0];
 
         return res.status(201).json({
@@ -88,7 +85,7 @@ const signup = async(req, res) => {
         });
     } catch (error) {
         console.error('Lỗi đăng ký:', error);
-        return res.status(500).json({ message: 'Lỗi máy chủ nội bộ khi đăng ký tài khoản.' });
+        return res.status(500).json({ message: 'Lỗi máy chủ khi đăng ký tài khoản.' });
     }
 };
 
@@ -139,10 +136,6 @@ const login = async (req, res) => {
             return res.status(403).json({ message: 'Tài khoản đang chờ kích hoạt. Vui lòng xác nhận liên kết trong email mời.' });
         }
 
-        if (!user.password) {
-            return res.status(400).json({ message: 'Tài khoản này sử dụng đăng nhập Google. Vui lòng chọn "Tiếp tục với Google".' });
-        }
-
         // Đối chiếu mật khẩu đã mã hóa
         const isMatch = await bcrypt.compare(password, user.password);
         if (!isMatch) {
@@ -188,7 +181,7 @@ const login = async (req, res) => {
         });
     } catch (error) {
         console.error('Lỗi đăng nhập:', error);
-        return res.status(500).json({ message: 'Lỗi máy chủ nội bộ khi đăng nhập.' });
+        return res.status(500).json({ message: 'Lỗi máy chủ khi đăng nhập.' });
     }
 };
 
@@ -225,7 +218,8 @@ const forgotPassword = async (req, res) => {
             .input('reset_code', sql.VarChar, resetCode)
             .input('reset_expires', sql.DateTime, resetExpires)
             .query('UPDATE dbo.[users] SET reset_code = @reset_code, reset_expires = @reset_expires WHERE email = @email');
-
+        
+        resetAttemptMap.delete(email);
         const mailResult = await sendPasswordResetEmail({
             toEmail: email,
             fullName: user.full_name,
@@ -253,8 +247,8 @@ const resetPassword = async (req, res) => {
         if (!email || !reset_code || !new_password) {
             return res.status(400).json({ message: 'Vui lòng nhập đầy đủ mã xác nhận và mật khẩu mới.' });
         }
-        if (new_password.length < 8) {
-            return res.status(400).json({ message: 'Mật khẩu mới phải có tối thiểu 8 ký tự.' });
+        if (new_password.length < 6) {
+            return res.status(400).json({ message: 'Mật khẩu mới phải có tối thiểu 6 ký tự.' });
         }
 
         const pool = await connectDB();
@@ -267,11 +261,35 @@ const resetPassword = async (req, res) => {
         }
 
         const user = result.recordset[0];
-        if (!user.reset_code || user.reset_code !== reset_code) {
-            return res.status(400).json({ message: 'Mã không hợp lệ. Vui lòng kiểm tra lại hoặc bấm Gửi lại mã.' });
+
+        if (!user.reset_code) {
+            return res.status(400).json({
+                message: 'Mã không hợp lệ hoặc đã bị hủy. Vui lòng bấm Gửi lại mã.',
+            });
         }
+
         if (!user.reset_expires || new Date(user.reset_expires) < new Date()) {
-            return res.status(400).json({ message: 'Mã xác nhận đã hết hạn (quá 15 phút). Vui lòng bấm Gửi lại mã.' });
+            resetAttemptMap.delete(email);
+            return res.status(400).json({
+                message: 'Mã xác nhận đã hết hạn (quá 15 phút). Vui lòng bấm Gửi lại mã.',
+            });
+        }
+
+        if (user.reset_code !== reset_code) {
+            const attempts = (resetAttemptMap.get(email) || 0) + 1;
+            if (attempts >= MAX_RESET_ATTEMPTS) {
+                resetAttemptMap.delete(email);
+                await pool.request()
+                    .input('id', sql.VarChar(20), user.id)
+                    .query('UPDATE dbo.[users] SET reset_code = NULL, reset_expires = NULL WHERE id = @id');
+                return res.status(400).json({
+                    message: 'Mã không hợp lệ (đã nhập sai quá 5 lần). Vui lòng bấm Gửi lại mã mới.',
+                });
+            }
+            resetAttemptMap.set(email, attempts);
+            return res.status(400).json({
+                message: `Mã không hợp lệ (còn ${MAX_RESET_ATTEMPTS - attempts} lần thử). Vui lòng kiểm tra lại hoặc bấm Gửi lại mã.`,
+            });
         }
 
         const hashedPassword = await bcrypt.hash(new_password, 10);
@@ -280,6 +298,8 @@ const resetPassword = async (req, res) => {
             .input('password', sql.VarChar, hashedPassword)
             .query('UPDATE dbo.[users] SET password = @password, reset_code = NULL, reset_expires = NULL WHERE id = @id');
 
+        resetAttemptMap.delete(email);
+
         return res.status(200).json({ message: 'Đặt lại mật khẩu thành công! Vui lòng đăng nhập bằng mật khẩu mới.' });
     } catch (error) {
         console.error('Lỗi đặt lại mật khẩu:', error);
@@ -287,7 +307,7 @@ const resetPassword = async (req, res) => {
     }
 };
 
-//8 Nhân sự xác nhận kích hoạt tk từ Email
+//5 Nhân sự xác nhận kích hoạt tk từ Email
 const activateAccount = async(req,res)=>{
     try {
         const email = (req.body.email || '').trim().toLowerCase();
@@ -297,8 +317,8 @@ const activateAccount = async(req,res)=>{
         if (!email || !token) {
             return res.status(400).json({ message: 'Liên kết kích hoạt không hợp lệ hoặc thiếu tham số.' });
         }
-        if (newPassword && newPassword.length < 8) {
-            return res.status(400).json({ message: 'Mật khẩu mới phải có tối thiểu 8 ký tự.' });
+        if (newPassword && newPassword.length < 6) {
+            return res.status(400).json({ message: 'Mật khẩu mới phải có tối thiểu 6 ký tự.' });
         }
 
         const pool = await connectDB();
@@ -351,10 +371,75 @@ const activateAccount = async(req,res)=>{
     }
 }
 
+// 6. CẬP NHẬT HỒ SƠ CÁ NHÂN (Họ tên, Số điện thoại)
+const updateProfile = async (req, res) => {
+    try {
+        const userId = String(req.user?.id || req.user?.user_id || '').trim();
+        if (!userId) {
+            return res.status(401).json({ message: 'Không xác định được tài khoản đang đăng nhập.' });
+        }
+
+        const full_name = (req.body.full_name || '').trim();
+        const phone = (req.body.phone || '').trim();
+
+        if (!full_name || !phone) {
+            return res.status(400).json({ message: 'Vui lòng nhập đầy đủ họ tên và số điện thoại.' });
+        }
+        if (!/^\d{10}$/.test(phone)) {
+            return res.status(400).json({ message: 'Số điện thoại phải gồm đúng 10 chữ số.' });
+        }
+
+        const pool = await connectDB();
+        const existingRes = await pool.request()
+            .input('id', sql.VarChar(20), userId)
+            .query(`
+                SELECT u.id, u.role_id, u.email, u.kpi_score, u.status, r.role_name
+                FROM dbo.[users] u
+                INNER JOIN dbo.[roles] r ON u.role_id = r.id
+                WHERE u.id = @id
+            `);
+
+        if (existingRes.recordset.length === 0) {
+            return res.status(404).json({ message: 'Không tìm thấy tài khoản người dùng.' });
+        }
+
+        const currentUser = existingRes.recordset[0];
+
+        await pool.request()
+            .input('id', sql.VarChar(20), userId)
+            .input('full_name', sql.NVarChar(255), full_name)
+            .input('phone', sql.VarChar(15), phone)
+            .query(`
+                UPDATE dbo.[users]
+                SET full_name = @full_name, phone = @phone
+                WHERE id = @id
+            `);
+
+        return res.status(200).json({
+            message: 'Cập nhật hồ sơ cá nhân thành công!',
+            user: {
+                id: currentUser.id,
+                user_id: currentUser.id,
+                role_id: currentUser.role_id,
+                full_name,
+                email: currentUser.email,
+                phone,
+                kpi_score: currentUser.kpi_score,
+                status: currentUser.status,
+                role: currentUser.role_name,
+            },
+        });
+    } catch (error) {
+        console.error('Lỗi cập nhật hồ sơ cá nhân:', error);
+        return res.status(500).json({ message: 'Lỗi máy chủ khi cập nhật hồ sơ cá nhân.' });
+    }
+};
+
 module.exports = {
     signup, 
     login, 
     forgotPassword, 
     resetPassword, 
     activateAccount,
+    updateProfile,
 };

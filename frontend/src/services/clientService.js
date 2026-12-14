@@ -2,6 +2,7 @@ const API_BASE = 'http://localhost:5000/api/service-requests';
 const QUOTE_CONTRACT_API = 'http://localhost:5000/api/quotes-contracts/client';
 const PROJECT_API = 'http://localhost:5000/api/projects';
 const PAYMENT_API = 'http://localhost:5000/api/payments/client';
+const DELIVERY_API = 'http://localhost:5000/api/client-deliveries';
 
 const getToken = (token) =>
   token || localStorage.getItem('nova_token') || localStorage.getItem('token');
@@ -69,5 +70,19 @@ export const clientService = {
       token,
       body: formData,
       isFormData: true,
+    }),
+    // --- Bàn giao, Phản hồi kiểm thử & Nghiệm thu ---
+  getDeliverables: (token) => request(DELIVERY_API, { token }),
+  submitDeliveryFeedback: (token, deliverableId, payload) =>
+    request(`${DELIVERY_API}/${deliverableId}/feedback`, {
+      method: 'POST',
+      token,
+      body: payload,
+    }),
+  confirmDeliveryAcceptance: (token, deliverableId, payload = {}) =>
+    request(`${DELIVERY_API}/${deliverableId}/accept`, {
+      method: 'POST',
+      token,
+      body: payload,
     }),
 };

@@ -5,6 +5,7 @@ export function useManagerQuotesContracts(token, setNotice) {
   const [readyRequests, setReadyRequests] = useState([]);
   const [quotations, setQuotations] = useState([]);
   const [contracts, setContracts] = useState([]);
+  const [payments, setPayments] = useState([]);
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
@@ -22,19 +23,25 @@ export function useManagerQuotesContracts(token, setNotice) {
     quote: null,
   });
 
-  const fetchQuoteContractData = useCallback(async () => {
+    const fetchQuoteContractData = useCallback(async () => {
     setLoading(true);
     try {
-      const { ok, data } = await managerService.getQuoteContractData(token);
-      if (ok) {
-        setReadyRequests(data.readyRequests || []);
-        setQuotations(data.quotations || []);
-        setContracts(data.contracts || []);
+      const [qcRes, payRes] = await Promise.all([
+        managerService.getQuoteContractData(token),
+        managerService.getPayments(token),
+      ]);
+      if (qcRes.ok) {
+        setReadyRequests(qcRes.data.readyRequests || []);
+        setQuotations(qcRes.data.quotations || []);
+        setContracts(qcRes.data.contracts || []);
       } else {
         setNotice?.({
           type: 'error',
-          text: data.message || 'Không thể tải dữ liệu Báo giá & Hợp đồng.',
+          text: qcRes.data.message || 'Không thể tải dữ liệu Báo giá & Hợp đồng.',
         });
+      }
+      if (payRes.ok) {
+        setPayments(payRes.data.payments || []);
       }
     } catch (err) {
       setNotice?.({ type: 'error', text: err.message || 'Lỗi kết nối máy chủ.' });
@@ -129,10 +136,27 @@ export function useManagerQuotesContracts(token, setNotice) {
     }
   };
 
+    const handleResubmitPaymentProof = async (paymentId, formData) => {
+    setSubmitting(true);
+    setNotice?.({ text: '', type: '' });
+    try {
+      const { ok, data } = await managerService.resubmitPaymentProof(token, paymentId, formData);
+      setNotice?.({ type: ok ? 'success' : 'error', text: data.message });
+      if (ok) await fetchQuoteContractData();
+      return ok;
+    } catch (err) {
+      setNotice?.({ type: 'error', text: err.message || 'Lỗi kết nối máy chủ.' });
+      return false;
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   return {
     readyRequests,
     quotations,
     contracts,
+    payments,
     loading,
     submitting,
     quoteModal,
@@ -147,5 +171,6 @@ export function useManagerQuotesContracts(token, setNotice) {
     handleUpdateQuoteStatus,
     handleSaveContract,
     handleSendContract,
+    handleResubmitPaymentProof,
   };
 }

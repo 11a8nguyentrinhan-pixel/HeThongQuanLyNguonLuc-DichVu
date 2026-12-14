@@ -190,7 +190,7 @@ const clarifyServiceRequest = async (req, res) => {
     }
 
     const newAttachmentUrl = req.file
-      ? `/uploads/requests/${req.file.filename}`
+      ? `/uploads/requests/${req.uploadSubFolder}/${req.file.filename}`
       : (req.body.attachment_url || '').trim() || existing.attachment_url;
 
     await pool

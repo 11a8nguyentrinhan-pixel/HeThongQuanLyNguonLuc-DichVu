@@ -112,55 +112,103 @@ export default function ProjectsTasksTab({
                   Không có hợp đồng nào đang chờ khởi tạo dự án. Hãy kiểm tra hợp đồng đã được Client ký ở tab Báo giá &amp; Hợp đồng.
                 </div>
               ) : (
-                readyContracts.map((ct) => (
-                  <div key={ct.id} className={`${cardClass} space-y-3`}>
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-mono text-xs font-extrabold text-[#154734]">
-                            {ct.contract_code}
-                          </span>
-                          <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
-                            {ct.status}
-                          </span>
-                          <span className="rounded-md bg-[#f1f4f2] px-2 py-0.5 text-[11px] font-semibold text-[#1d332a]">
-                            Đã thanh toán: {ct.paid_turns}/{ct.payment_stages} đợt
-                          </span>
+                readyContracts.map((ct) => {
+                  const isDepositPaid = Boolean(ct.turn1_paid);
+                  const turn1Status = ct.turn1_status || 'Chờ thanh toán';
+
+                  const depositBadge = isDepositPaid
+                    ? {
+                        text: '✓ Đã thanh toán Đợt 1 (Đủ điều kiện khởi tạo)',
+                        cls: 'border-emerald-200 bg-emerald-50 text-emerald-700',
+                      }
+                    : turn1Status === 'Chờ đối soát'
+                      ? {
+                          text: '⏳ Đợt 1 đang chờ Admin đối soát',
+                          cls: 'border-sky-200 bg-sky-50 text-sky-700',
+                        }
+                      : turn1Status === 'Lỗi / Thiếu tiền'
+                        ? {
+                            text: '⚠ Đợt 1 bị lỗi / thiếu tiền',
+                            cls: 'border-rose-200 bg-rose-50 text-rose-700',
+                          }
+                        : {
+                            text: '🔒 Chờ Client thanh toán Đợt 1 (Đặt cọc)',
+                            cls: 'border-amber-200 bg-amber-50 text-amber-800',
+                          };
+
+                  return (
+                    <div key={ct.id} className={`${cardClass} space-y-3`}>
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-mono text-xs font-extrabold text-[#154734]">
+                              {ct.contract_code}
+                            </span>
+                            <span className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[11px] font-bold text-slate-700">
+                              {ct.status}
+                            </span>
+                            <span
+                              className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${depositBadge.cls}`}
+                            >
+                              {depositBadge.text}
+                            </span>
+                            <span className="rounded-md bg-[#f1f4f2] px-2 py-0.5 text-[11px] font-semibold text-[#1d332a]">
+                              Đã thanh toán: {ct.paid_turns}/{ct.payment_stages} đợt
+                            </span>
+                          </div>
+                          <h4 className="mt-1.5 text-sm font-extrabold text-[#10231b]">
+                            {ct.request_title}
+                          </h4>
+                          <p className="mt-0.5 text-xs text-[#6b7c74]">
+                            Client: <strong className="text-[#10231b]">{ct.client_name}</strong> (
+                            {ct.client_id}) · Ngày ký:{' '}
+                            <strong className="text-[#10231b]">
+                              {ct.signed_date
+                                ? new Date(ct.signed_date).toLocaleString('vi-VN')
+                                : '—'}
+                            </strong>
+                          </p>
                         </div>
-                        <h4 className="mt-1.5 text-sm font-extrabold text-[#10231b]">
-                          {ct.request_title}
-                        </h4>
-                        <p className="mt-0.5 text-xs text-[#6b7c74]">
-                          Client: <strong className="text-[#10231b]">{ct.client_name}</strong> (
-                          {ct.client_id}) · Ngày ký:{' '}
-                          <strong className="text-[#10231b]">
-                            {ct.signed_date ? new Date(ct.signed_date).toLocaleString('vi-VN') : '—'}
-                          </strong>
-                        </p>
+
+                        <div className="text-right">
+                          <div className="text-[11px] text-[#6b7c74]">Giá trị hợp đồng</div>
+                          <div className="text-sm font-extrabold text-[#154734]">
+                            {formatCurrency(ct.total_value)}
+                          </div>
+                          {ct.turn1_amount != null && (
+                            <div className="text-[11px] font-semibold text-[#4a5d54]">
+                              Cọc Đợt 1: {formatCurrency(ct.turn1_amount)}
+                            </div>
+                          )}
+                          <div className="text-[11px] text-[#6b7c74]">
+                            Tối đa {ct.max_free_revisions} lần sửa miễn phí
+                          </div>
+                        </div>
                       </div>
 
-                      <div className="text-right">
-                        <div className="text-[11px] text-[#6b7c74]">Giá trị hợp đồng</div>
-                        <div className="text-sm font-extrabold text-[#154734]">
-                          {formatCurrency(ct.total_value)}
+                      {!isDepositPaid && (
+                        <div className="rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 text-xs text-amber-900">
+                          <strong>Trạng thái Chờ kích hoạt (Pending):</strong> Hợp đồng chưa thể khởi
+                          tạo dự án cho đến khi Client hoàn tất thanh toán <strong>Đợt 1 (Đặt cọc)</strong>{' '}
+                          và được Cổng thanh toán hoặc Admin xác nhận <strong>Đã thanh toán</strong>.
                         </div>
-                        <div className="text-[11px] text-[#6b7c74]">
-                          Tối đa {ct.max_free_revisions} lần sửa miễn phí
-                        </div>
+                      )}
+
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          disabled={!isDepositPaid}
+                          onClick={() => onCreateProject(ct)}
+                          className={btnPrimarySm}
+                        >
+                          {isDepositPaid
+                            ? '+ Khởi tạo Không gian Dự án →'
+                            : 'Chờ hoàn tất Đợt 1 để khởi tạo'}
+                        </button>
                       </div>
                     </div>
-
-                    <div className="flex justify-end">
-                      <button
-                        type="button"
-                        onClick={() => onCreateProject(ct)}
-                        className={btnPrimarySm}
-                      >
-                        + Khởi tạo Không gian Dự án →
-                      </button>
-                    </div>
-                  </div>
-                ))
+                  );
+                })
               )}
             </div>
           )}

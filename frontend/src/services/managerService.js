@@ -2,6 +2,7 @@ const REQUEST_API = 'http://localhost:5000/api/service-requests/manager';
 const QUOTE_CONTRACT_API = 'http://localhost:5000/api/quotes-contracts/manager';
 const PROJECT_API = 'http://localhost:5000/api/projects/manager';
 const PROJECT_ROOT_API = 'http://localhost:5000/api/projects';
+const PAYMENT_API = 'http://localhost:5000/api/payments/manager';
 
 const getAuthHeaders = (token, isJson = false) => {
   const authToken =
@@ -112,5 +113,14 @@ export const managerService = {
       method: 'POST',
       token,
       body: { content },
+    }),
+    // --- Điều phối thanh toán trước khi triển khai ---
+  getPayments: (token) => request(`${PAYMENT_API}/list`, { token }),
+  resubmitPaymentProof: (token, paymentId, formData) =>
+    request(`${PAYMENT_API}/${paymentId}/resubmit-proof`, {
+      method: 'POST',
+      token,
+      body: formData,
+      isFormData: true,
     }),
 };

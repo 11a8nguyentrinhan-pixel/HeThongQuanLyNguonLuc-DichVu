@@ -68,7 +68,7 @@ const getMemberWorkspace = async (req, res) => {
         LEFT JOIN dbo.[users] mg ON p.manager_id = mg.id
         LEFT JOIN dbo.[users] pm ON t.member_id = pm.id
         LEFT JOIN dbo.[users] bk ON t.backup_member_id = bk.id
-        WHERE t.member_id = @member_id OR t.backup_member_id = @member_id
+        WHERE (t.member_id = @member_id OR t.backup_member_id = @member_id)
         ORDER BY
           CASE t.status
             WHEN N'Đang làm' THEN 1

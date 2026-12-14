@@ -165,18 +165,27 @@ const getClientPayments = async (req, res) => {
   }
 };
 
-// 2. Client thực hiện thanh toán 1 đợt (qua Cổng TT tự động xác nhận hoặc Chuyển khoản chờ đối soát)
+/// 2. Client thực hiện thanh toán 1 đợt & gửi chứng từ chờ Admin kiểm tra đối soát
 const submitClientPayment = async (req, res) => {
   try {
     const clientId = getCurrentUserId(req.user);
+    if (!clientId) {
+      return res.status(401).json({ message: 'Không xác định được tài khoản Khách hàng.' });
+    }
+
     const paymentId = Number(req.params.id);
+    if (!paymentId) {
+      return res.status(400).json({ message: 'Mã đợt thanh toán không hợp lệ.' });
+    }
 
     const paymentMethod = (req.body.payment_method || '').trim();
     const mode = (req.body.mode || 'gateway').trim(); // 'gateway' | 'manual_reconcile'
     const inputTxCode = (req.body.transaction_code || '').trim();
     const clientNote = (req.body.client_note || '').trim();
     const uploadedProof = req.file
-      ? `/uploads/payments/${req.uploadSubFolder}/${req.file.filename}`
+      ? req.uploadSubFolder
+        ? `/uploads/payments/${req.uploadSubFolder}/${req.file.filename}`
+        : `/uploads/payments/${req.file.filename}`
       : '';
 
     const allowedMethods = [
@@ -187,11 +196,6 @@ const submitClientPayment = async (req, res) => {
     ];
     if (!allowedMethods.includes(paymentMethod)) {
       return res.status(400).json({ message: 'Vui lòng chọn phương thức thanh toán hợp lệ.' });
-    }
-    if (mode === 'manual_reconcile' && !uploadedProof && !inputTxCode) {
-      return res.status(400).json({
-        message: 'Khi gửi yêu cầu đối soát thủ công, vui lòng nhập Mã giao dịch hoặc tải ảnh biên lai chuyển khoản.',
-      });
     }
 
     const pool = await connectDB();
@@ -210,7 +214,9 @@ const submitClientPayment = async (req, res) => {
       `);
 
     if (checkRes.recordset.length === 0) {
-      return res.status(404).json({ message: 'Không tìm thấy đợt thanh toán thuộc tài khoản của bạn.' });
+      return res.status(404).json({
+        message: 'Không tìm thấy đợt thanh toán thuộc tài khoản của bạn.',
+      });
     }
 
     const payment = checkRes.recordset[0];
@@ -218,7 +224,7 @@ const submitClientPayment = async (req, res) => {
       return res.status(400).json({ message: 'Đợt thanh toán này đã hoàn tất trước đó.' });
     }
 
-    // Yêu cầu thanh toán theo đúng thứ tự đợt (đợt trước phải xong hoặc đang chờ đối soát)
+    // Yêu cầu thanh toán đúng thứ tự đợt (đợt trước phải đã thanh toán hoặc đang chờ đối soát)
     if (payment.payment_turn > 1) {
       const prevTurnRes = await pool
         .request()
@@ -228,6 +234,7 @@ const submitClientPayment = async (req, res) => {
           SELECT status FROM dbo.[payments]
           WHERE contract_id = @contract_id AND payment_turn = @prev_turn
         `);
+
       if (
         prevTurnRes.recordset.length > 0 &&
         prevTurnRes.recordset[0].status === 'Chờ thanh toán'
@@ -238,7 +245,16 @@ const submitClientPayment = async (req, res) => {
       }
     }
 
-    // Sinh mã giao dịch tự động nếu Client chọn xác nhận qua Cổng TT mà không gõ tay
+    // BẮT BUỘC có tệp ảnh biên lai / sao kê để Admin kiểm tra đủ chứng từ trước khi kích hoạt dự án
+    const finalProofUrl = uploadedProof || payment.proof_file_url || null;
+    if (!finalProofUrl) {
+      return res.status(400).json({
+        message:
+          'Vui lòng tải lên ảnh biên lai / sao kê chuyển khoản (PNG, JPG, PDF) để Admin kiểm tra đủ chứng từ.',
+      });
+    }
+
+    // Sinh mã giao dịch tự động nếu Client không nhập tay
     const finalTxCode =
       inputTxCode ||
       `NORI-${payment.contract_code.replace(/[^A-Z0-9]/gi, '')}-D${payment.payment_turn}-${Date.now().toString().slice(-6)}`;
@@ -256,65 +272,19 @@ const submitClientPayment = async (req, res) => {
       });
     }
 
-    const finalProofUrl = uploadedProof || payment.proof_file_url || null;
+    // Toàn bộ giao dịch của Client đều chuyển sang 'Chờ đối soát' đợi Admin duyệt chứng từ
+    const defaultNote =
+      mode === 'gateway'
+        ? `Khách hàng xác nhận đã thanh toán qua ${paymentMethod}, gửi chứng từ chờ Admin kiểm tra.`
+        : 'Khách hàng gửi chứng từ yêu cầu đối soát giao dịch.';
 
-    if (mode === 'gateway') {
-      // Cổng thanh toán điện tử xác nhận thành công tức thì
-      const tx = new sql.Transaction(pool);
-      await tx.begin();
-      try {
-        await new sql.Request(tx)
-          .input('id', sql.Int, paymentId)
-          .input('payment_method', sql.NVarChar(100), paymentMethod)
-          .input('transaction_code', sql.VarChar(100), finalTxCode)
-          .input('proof_file_url', sql.NVarChar(500), finalProofUrl)
-          .input('status', sql.NVarChar(50), 'Đã thanh toán')
-          .query(`
-            UPDATE dbo.[payments]
-            SET payment_method = @payment_method,
-                transaction_code = @transaction_code,
-                proof_file_url = @proof_file_url,
-                reconcile_note = NULL,
-                status = @status,
-                paid_at = GETDATE()
-            WHERE id = @id
-          `);
-
-        // Nếu là đợt 1 (Cọc): tự động kích hoạt hợp đồng sang 'Đang hiệu lực' & dự án sang 'Đang triển khai' (nếu đang chờ thanh toán)
-        if (payment.payment_turn === 1) {
-          await new sql.Request(tx)
-            .input('contract_id', sql.Int, payment.contract_id)
-            .query(`
-              UPDATE dbo.[contracts]
-              SET status = N'Đang hiệu lực'
-              WHERE id = @contract_id AND status = N'Đã ký';
-
-              UPDATE dbo.[projects]
-              SET status = N'Đang triển khai'
-              WHERE contract_id = @contract_id AND status = N'Chờ thanh toán';
-            `);
-        }
-
-        await tx.commit();
-      } catch (txErr) {
-        await tx.rollback();
-        throw txErr;
-      }
-
-      return res.status(200).json({
-        message: `Thanh toán Đợt ${payment.payment_turn} (${payment.contract_code}) thành công! Mã GD: ${finalTxCode}.`,
-        transaction_code: finalTxCode,
-      });
-    }
-
-    // Nhánh gửi chứng từ / yêu cầu hỗ trợ đối soát cho Manager & Admin (không cần thanh toán lặp lại)
     await pool
       .request()
       .input('id', sql.Int, paymentId)
       .input('payment_method', sql.NVarChar(100), paymentMethod)
       .input('transaction_code', sql.VarChar(100), finalTxCode)
       .input('proof_file_url', sql.NVarChar(500), finalProofUrl)
-      .input('reconcile_note', sql.NVarChar(sql.MAX), clientNote || 'Khách hàng gửi chứng từ yêu cầu đối soát giao dịch.')
+      .input('reconcile_note', sql.NVarChar(sql.MAX), clientNote || defaultNote)
       .input('status', sql.NVarChar(50), 'Chờ đối soát')
       .query(`
         UPDATE dbo.[payments]
@@ -327,7 +297,8 @@ const submitClientPayment = async (req, res) => {
       `);
 
     return res.status(200).json({
-      message: `Đã gửi chứng từ hỗ trợ đối soát Đợt ${payment.payment_turn} (Mã GD: ${finalTxCode}). Admin sẽ đối chiếu sao kê và xác nhận mà bạn không cần chuyển khoản lại!`,
+      message: `Đã ghi nhận thanh toán & chứng từ Đợt ${payment.payment_turn} (Mã GD: ${finalTxCode}). Vui lòng chờ Admin kiểm tra đủ chứng từ để mở khóa khởi tạo dự án!`,
+      transaction_code: finalTxCode,
     });
   } catch (error) {
     console.error('Lỗi thanh toán / gửi đối soát Client:', error);
@@ -568,68 +539,92 @@ const getAdminReconcileWorkspace = async (req, res) => {
   }
 };
 
-// 4. ADMIN: Xác nhận Đã thanh toán (tự động kích hoạt dự án) hoặc Trả hồ sơ báo lỗi về Manager
+// 4. Admin xác nhận Đã thanh toán hoặc Trả hồ sơ báo lỗi/thiếu tiền
 const reconcilePaymentByAdmin = async (req, res) => {
   try {
     const adminId = getCurrentUserId(req.user);
+    if (!adminId) {
+      return res.status(401).json({ message: 'Không xác định được tài khoản Admin.' });
+    }
+
     const paymentId = Number(req.params.id);
     const decision = (req.body.decision || '').trim(); // 'approve' | 'reject'
     const reconcileNote = (req.body.reconcile_note || '').trim();
+    const clientIp = (req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '127.0.0.1')
+      .toString()
+      .replace('::ffff:', '');
 
-    if (!['approve', 'reject'].includes(decision)) {
-      return res.status(400).json({ message: 'Hành động đối soát không hợp lệ.' });
+    if (!paymentId || !['approve', 'reject'].includes(decision)) {
+      return res.status(400).json({ message: 'Tham số đối soát không hợp lệ.' });
     }
     if (decision === 'reject' && !reconcileNote) {
       return res.status(400).json({
-        message: 'Bắt buộc nhập lý do sai lệch / thiếu tiền khi trả hồ sơ về Manager & Client.',
+        message: 'Vui lòng nhập lý do lỗi / thiếu tiền khi trả hồ sơ về Manager.',
       });
     }
 
     const pool = await connectDB();
-    const checkRes = await pool
+
+    // Lấy đủ cột p.proof_file_url để kiểm tra chứng từ
+    const payRes = await pool
       .request()
       .input('id', sql.Int, paymentId)
       .query(`
-        SELECT p.id, p.contract_id, p.payment_turn, p.amount, p.transaction_code, p.status,
-               ct.contract_code
+        SELECT
+          p.id,
+          p.contract_id,
+          p.payment_turn,
+          p.amount,
+          p.transaction_code,
+          p.proof_file_url,
+          p.status,
+          ct.contract_code
         FROM dbo.[payments] p
         INNER JOIN dbo.[contracts] ct ON p.contract_id = ct.id
         WHERE p.id = @id
       `);
 
-    if (checkRes.recordset.length === 0) {
+    if (payRes.recordset.length === 0) {
       return res.status(404).json({ message: 'Không tìm thấy giao dịch thanh toán này.' });
     }
 
-    const payment = checkRes.recordset[0];
+    const payment = payRes.recordset[0];
+
     if (payment.status === 'Đã thanh toán') {
-      return res.status(400).json({ message: 'Giao dịch này đã được đối soát Đã thanh toán trước đó.' });
+      return res.status(400).json({ message: 'Giao dịch này đã được xác nhận thanh toán trước đó.' });
     }
 
-    const tx = new sql.Transaction(pool);
-    await tx.begin();
-    try {
-      if (decision === 'approve') {
-        const finalTxCode =
-          payment.transaction_code ||
-          `ADMIN-${payment.contract_code.replace(/[^A-Z0-9]/gi, '')}-D${payment.payment_turn}-${Date.now().toString().slice(-5)}`;
+    // Chặn duyệt nếu chưa có ảnh chứng từ
+    if (decision === 'approve' && !payment.proof_file_url) {
+      return res.status(400).json({
+        message:
+          'Giao dịch chưa có tệp ảnh biên lai / chứng từ thanh toán. Vui lòng chọn "Báo lỗi & Trả hồ sơ" để yêu cầu Client bổ sung trước khi xác nhận!',
+      });
+    }
 
+    if (decision === 'approve') {
+      const tx = new sql.Transaction(pool);
+      await tx.begin();
+      try {
         await new sql.Request(tx)
           .input('id', sql.Int, paymentId)
           .input('reconciled_by', sql.VarChar(20), adminId)
-          .input('reconcile_note', sql.NVarChar(sql.MAX), reconcileNote || 'Admin đã đối chiếu sao kê khớp số tiền.')
-          .input('transaction_code', sql.VarChar(100), finalTxCode)
+          .input(
+            'reconcile_note',
+            sql.NVarChar(sql.MAX),
+            reconcileNote || 'Admin đã kiểm tra đủ chứng từ và xác nhận khớp sao kê.'
+          )
+          .input('status', sql.NVarChar(50), 'Đã thanh toán')
           .query(`
             UPDATE dbo.[payments]
-            SET status = N'Đã thanh toán',
-                reconciled_by = @reconciled_by,
+            SET reconciled_by = @reconciled_by,
                 reconcile_note = @reconcile_note,
-                transaction_code = @transaction_code,
-                paid_at = GETDATE()
+                status = @status,
+                paid_at = ISNULL(paid_at, GETDATE())
             WHERE id = @id
           `);
 
-        // Nếu là Đợt 1 (Đặt cọc): tự động kích hoạt hợp đồng & dự án
+        // Nếu là Đợt 1 (Đặt cọc): kích hoạt hợp đồng sang Đang hiệu lực & dự án sang Đang triển khai (nếu đã tạo ở trạng thái Chờ thanh toán)
         if (Number(payment.payment_turn) === 1) {
           await new sql.Request(tx)
             .input('contract_id', sql.Int, payment.contract_id)
@@ -643,53 +638,81 @@ const reconcilePaymentByAdmin = async (req, res) => {
               WHERE contract_id = @contract_id AND status = N'Chờ thanh toán';
             `);
         }
-      } else {
+
+        // Ghi nhật ký kiểm toán vào dbo.system_logs
         await new sql.Request(tx)
-          .input('id', sql.Int, paymentId)
-          .input('reconciled_by', sql.VarChar(20), adminId)
-          .input('reconcile_note', sql.NVarChar(sql.MAX), reconcileNote)
+          .input('actor_id', sql.VarChar(20), adminId)
+          .input('log_category', sql.NVarChar(100), 'Audit Trail')
+          .input(
+            'action_detail',
+            sql.NVarChar(sql.MAX),
+            `[Đối soát thành công] Admin (${adminId}) xác nhận Đã thanh toán #PAY-${String(payment.id).padStart(3, '0')} (${payment.contract_code} - Đợt ${payment.payment_turn}, Mã GD: ${payment.transaction_code || 'N/A'}). Ghi chú: ${reconcileNote || 'Khớp sao kê'}`
+          )
+          .input('ip_address', sql.VarChar(50), clientIp)
           .query(`
-            UPDATE dbo.[payments]
-            SET status = N'Lỗi / Thiếu tiền',
-                reconciled_by = @reconciled_by,
-                reconcile_note = @reconcile_note
-            WHERE id = @id
+            IF COL_LENGTH('dbo.system_logs', 'actor_id') IS NOT NULL
+              INSERT INTO dbo.[system_logs] (actor_id, log_category, action_detail, ip_address)
+              VALUES (@actor_id, @log_category, @action_detail, @ip_address)
+            ELSE
+              INSERT INTO dbo.[system_logs] (log_category, action_detail, ip_address)
+              VALUES (@log_category, @action_detail, @ip_address)
           `);
+
+        await tx.commit();
+      } catch (txErr) {
+        await tx.rollback();
+        throw txErr;
       }
 
-      await tx.commit();
-    } catch (txErr) {
-      await tx.rollback();
-      throw txErr;
+      return res.status(200).json({
+        message: `Đã xác nhận đủ chứng từ & cập nhật Đã thanh toán cho #PAY-${String(payment.id).padStart(3, '0')} (${payment.contract_code} · Đợt ${payment.payment_turn})!`,
+      });
     }
 
-    // Ghi nhật ký kiểm toán tài chính vào dbo.system_logs
-    try {
-      await insertAdminPaymentLog(pool, {
-        actorId: adminId,
-        category: 'Audit Trail',
-        detail:
-          decision === 'approve'
-            ? `Đối soát ĐÃ THANH TOÁN #PAY-${String(paymentId).padStart(3, '0')} (${payment.contract_code} · Đợt ${payment.payment_turn} · ${Number(payment.amount).toLocaleString('vi-VN')} đ)`
-            : `Trả hồ sơ đối soát LỖI/THIẾU TIỀN #PAY-${String(paymentId).padStart(3, '0')} (${payment.contract_code} · Đợt ${payment.payment_turn}) · Lý do: ${reconcileNote}`,
-        ipAddress: getClientIp(req),
-      });
-    } catch (logErr) {
-      console.error('Cảnh báo ghi Audit Log đối soát:', logErr.message);
-    }
+    // Nhánh reject: Báo lỗi / Thiếu tiền & trả hồ sơ về Manager + Client
+    await pool
+      .request()
+      .input('id', sql.Int, paymentId)
+      .input('reconciled_by', sql.VarChar(20), adminId)
+      .input('reconcile_note', sql.NVarChar(sql.MAX), reconcileNote)
+      .input('status', sql.NVarChar(50), 'Lỗi / Thiếu tiền')
+      .query(`
+        UPDATE dbo.[payments]
+        SET reconciled_by = @reconciled_by,
+            reconcile_note = @reconcile_note,
+            status = @status
+        WHERE id = @id
+      `);
+
+    await pool
+      .request()
+      .input('actor_id', sql.VarChar(20), adminId)
+      .input('log_category', sql.NVarChar(100), 'Audit Trail')
+      .input(
+        'action_detail',
+        sql.NVarChar(sql.MAX),
+        `[Trả hồ sơ đối soát] Admin (${adminId}) báo lỗi #PAY-${String(payment.id).padStart(3, '0')} (${payment.contract_code} - Đợt ${payment.payment_turn}). Lý do: ${reconcileNote}`
+      )
+      .input('ip_address', sql.VarChar(50), clientIp)
+      .query(`
+        IF COL_LENGTH('dbo.system_logs', 'actor_id') IS NOT NULL
+          INSERT INTO dbo.[system_logs] (actor_id, log_category, action_detail, ip_address)
+          VALUES (@actor_id, @log_category, @action_detail, @ip_address)
+        ELSE
+          INSERT INTO dbo.[system_logs] (log_category, action_detail, ip_address)
+          VALUES (@log_category, @action_detail, @ip_address)
+      `);
 
     return res.status(200).json({
-      message:
-        decision === 'approve'
-          ? `Đã xác nhận Đã thanh toán cho ${payment.contract_code} (Đợt ${payment.payment_turn}) và tự động kích hoạt dự án!`
-          : `Đã chuyển trạng thái Lỗi / Thiếu tiền và trả hồ sơ về Manager & Client bổ sung chứng từ.`,
+      message: `Đã trả hồ sơ đối soát #PAY-${String(payment.id).padStart(3, '0')} và thông báo lý do cho Manager & Client bổ sung chứng từ.`,
     });
   } catch (error) {
-    console.error('Lỗi đối soát thanh toán:', error);
-    return res.status(500).json({ message: `Lỗi máy chủ khi đối soát: ${error.message}` });
+    console.error('Lỗi đối soát thanh toán (Admin):', error);
+    return res.status(500).json({
+      message: `Lỗi máy chủ khi xử lý đối soát: ${error.message}`,
+    });
   }
 };
-
 // 5. ADMIN: Lưu cấu hình tích hợp Cổng thanh toán / API bên thứ 3 vào dbo.system_logs
 const saveApiIntegrationConfig = async (req, res) => {
   try {
@@ -839,6 +862,177 @@ const testApiIntegrationConnection = async (req, res) => {
     return res.status(500).json({ message: `Lỗi kiểm tra kết nối: ${error.message}` });
   }
 };
+// Helper: đảm bảo mọi hợp đồng đã ký đều có đủ các đợt thanh toán trong dbo.payments
+const ensurePaymentScheduleForAllSigned = async (pool) => {
+  const missingRes = await pool.request().query(`
+    SELECT ct.id, ct.total_value, ct.payment_stages
+    FROM dbo.[contracts] ct
+    WHERE ct.status IN (N'Đã ký', N'Đang hiệu lực', N'Active', N'Đã đóng')
+      AND NOT EXISTS (SELECT 1 FROM dbo.[payments] p WHERE p.contract_id = ct.id)
+  `);
+
+  for (const ct of missingRes.recordset) {
+    const amounts = splitContractAmounts(ct.total_value, ct.payment_stages);
+    for (let i = 0; i < amounts.length; i += 1) {
+      await pool
+        .request()
+        .input('contract_id', sql.Int, ct.id)
+        .input('payment_turn', sql.Int, i + 1)
+        .input('amount', sql.Decimal(18, 2), amounts[i])
+        .input('status', sql.NVarChar(50), 'Chờ thanh toán')
+        .query(`
+          INSERT INTO dbo.[payments]
+            (contract_id, payment_turn, amount, payment_method, transaction_code, proof_file_url, status, paid_at)
+          VALUES
+            (@contract_id, @payment_turn, @amount, NULL, NULL, NULL, @status, NULL)
+        `);
+    }
+  }
+};
+
+// 7. MANAGER: Lấy danh sách lộ trình thanh toán các hợp đồng để theo dõi & điều phối
+const getManagerPayments = async (req, res) => {
+  try {
+    const pool = await connectDB();
+    await ensurePaymentScheduleForAllSigned(pool);
+
+    const result = await pool.request().query(`
+      SELECT
+        p.id,
+        p.contract_id,
+        p.payment_turn,
+        p.amount,
+        p.payment_method,
+        p.transaction_code,
+        p.proof_file_url,
+        p.reconcile_note,
+        p.status,
+        CASE WHEN p.paid_at IS NOT NULL
+          THEN CONVERT(VARCHAR(19), p.paid_at, 126) + '+07:00'
+          ELSE NULL
+        END AS paid_at,
+        ct.contract_code,
+        ct.payment_stages,
+        ct.status AS contract_status,
+        cl.full_name AS client_name,
+        cl.email AS client_email,
+        cl.phone AS client_phone,
+        adm.full_name AS reconciled_by_name,
+        pr.id AS project_id,
+        pr.project_name
+      FROM dbo.[payments] p
+      INNER JOIN dbo.[contracts] ct ON p.contract_id = ct.id
+      LEFT JOIN dbo.[users] cl ON ct.client_id = cl.id
+      LEFT JOIN dbo.[users] adm ON p.reconciled_by = adm.id
+      LEFT JOIN dbo.[projects] pr ON pr.contract_id = ct.id
+      ORDER BY
+        CASE p.status
+          WHEN N'Lỗi / Thiếu tiền' THEN 1
+          WHEN N'Chờ đối soát' THEN 2
+          WHEN N'Chờ thanh toán' THEN 3
+          ELSE 4
+        END,
+        p.contract_id DESC,
+        p.payment_turn ASC
+    `);
+
+    return res.status(200).json({ payments: result.recordset });
+  } catch (error) {
+    console.error('Lỗi tải danh sách điều phối thanh toán (Manager):', error);
+    return res.status(500).json({ message: `Lỗi máy chủ khi tải danh sách thanh toán: ${error.message}` });
+  }
+};
+
+// 8. MANAGER: Cập nhật lại chứng từ hỗ trợ Client gửi Admin đối soát (KHÔNG được tự duyệt Đã thanh toán)
+const resubmitPaymentProofByManager = async (req, res) => {
+  try {
+    const managerId = getCurrentUserId(req.user);
+    const managerName = req.user?.full_name || managerId;
+    const paymentId = Number(req.params.id);
+    const inputTxCode = (req.body.transaction_code || '').trim();
+    const note = (req.body.note || '').trim();
+
+    if (!paymentId) {
+      return res.status(400).json({ message: 'Mã đợt thanh toán không hợp lệ.' });
+    }
+    if (!req.file) {
+      return res.status(400).json({
+        message: 'Vui lòng tải lên tệp ảnh biên lai / chứng từ bổ sung từ khách hàng.',
+      });
+    }
+
+    const uploadedProof = req.uploadSubFolder
+      ? `/uploads/payments/${req.uploadSubFolder}/${req.file.filename}`
+      : `/uploads/payments/${req.file.filename}`;
+
+    const pool = await connectDB();
+    const checkRes = await pool
+      .request()
+      .input('id', sql.Int, paymentId)
+      .query(`
+        SELECT p.id, p.payment_turn, p.status, p.transaction_code, p.payment_method, ct.contract_code
+        FROM dbo.[payments] p
+        INNER JOIN dbo.[contracts] ct ON p.contract_id = ct.id
+        WHERE p.id = @id
+      `);
+
+    if (checkRes.recordset.length === 0) {
+      return res.status(404).json({ message: 'Không tìm thấy đợt thanh toán này.' });
+    }
+
+    const payment = checkRes.recordset[0];
+    if (!['Chờ thanh toán', 'Lỗi / Thiếu tiền'].includes(payment.status)) {
+      return res.status(400).json({
+        message: `Chỉ có thể bổ sung chứng từ cho giao dịch "Chờ thanh toán" hoặc "Lỗi / Thiếu tiền" (hiện tại: "${payment.status}").`,
+      });
+    }
+
+    const finalTxCode =
+      inputTxCode ||
+      payment.transaction_code ||
+      `NORI-${payment.contract_code.replace(/[^A-Z0-9]/gi, '')}-D${payment.payment_turn}-${Date.now().toString().slice(-6)}`;
+
+    const dupTx = await pool
+      .request()
+      .input('tx', sql.VarChar(100), finalTxCode)
+      .input('id', sql.Int, paymentId)
+      .query(`SELECT id FROM dbo.[payments] WHERE transaction_code = @tx AND id <> @id`);
+
+    if (dupTx.recordset.length > 0) {
+      return res.status(409).json({ message: `Mã giao dịch "${finalTxCode}" đã tồn tại trên hệ thống.` });
+    }
+
+    const reconcileNote = `[Manager ${managerName} bổ sung chứng từ cho Client] ${
+      note || 'Đã phối hợp khách hàng bổ sung chứng từ chuyển khoản, đề nghị Admin đối soát lại.'
+    }`;
+
+    await pool
+      .request()
+      .input('id', sql.Int, paymentId)
+      .input('payment_method', sql.NVarChar(100), payment.payment_method || 'Chuyển khoản ngân hàng (Đối soát)')
+      .input('transaction_code', sql.VarChar(100), finalTxCode)
+      .input('proof_file_url', sql.NVarChar(500), uploadedProof)
+      .input('reconcile_note', sql.NVarChar(sql.MAX), reconcileNote)
+      .input('status', sql.NVarChar(50), 'Chờ đối soát')
+      .query(`
+        UPDATE dbo.[payments]
+        SET payment_method = @payment_method,
+            transaction_code = @transaction_code,
+            proof_file_url = @proof_file_url,
+            reconcile_note = @reconcile_note,
+            status = @status
+        WHERE id = @id
+      `);
+
+    return res.status(200).json({
+      message: `Đã cập nhật chứng từ Đợt ${payment.payment_turn} (${payment.contract_code}) và chuyển trạng thái "Chờ đối soát" gửi Admin kiểm tra lại!`,
+    });
+  } catch (error) {
+    console.error('Lỗi Manager bổ sung chứng từ thanh toán:', error);
+    return res.status(500).json({ message: `Lỗi máy chủ khi cập nhật chứng từ: ${error.message}` });
+  }
+};
+
 module.exports = {
   getClientPayments,
   submitClientPayment,
@@ -846,4 +1040,6 @@ module.exports = {
   reconcilePaymentByAdmin,
   saveApiIntegrationConfig,
   testApiIntegrationConnection,
+  getManagerPayments,
+  resubmitPaymentProofByManager,
 };

@@ -33,6 +33,7 @@ export default function ReconcileActionModal({
 
   const isApprove = decision === 'approve';
   const proofUrl = resolveTemplateUrl(payment.proof_file_url);
+  const hasProof = Boolean(proofUrl);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -41,10 +42,13 @@ export default function ReconcileActionModal({
       setError('Vui lòng nhập rõ lý do sai lệch / thiếu tiền để Manager và Client bổ sung chứng từ.');
       return;
     }
-    await onSubmit(payment.id, {
+    const res = await onSubmit(payment.id, {
       decision,
       reconcile_note: note.trim(),
     });
+    if (res && res.ok === false) {
+      setError(res.message || 'Xác nhận đối soát không thành công.');
+    }
   };
 
   return (
@@ -71,17 +75,26 @@ export default function ReconcileActionModal({
             Khách hàng: <strong>{payment.client_name}</strong> · Mã GD:{' '}
             <strong className="font-mono">{payment.transaction_code || 'Chưa nhập'}</strong>
           </div>
-          {proofUrl && (
-            <div>
-              Chứng từ đính kèm:{' '}
-              <a
-                href={proofUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="font-bold text-[#154734] underline"
-              >
-                📎 {getTemplateDisplayName(payment.proof_file_url)} ↗
-              </a>
+          {hasProof ? (
+            <div className="flex items-center justify-between gap-2 pt-1">
+              <span>
+                Chứng từ đính kèm:{' '}
+                <a
+                  href={proofUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="font-bold text-[#154734] underline"
+                >
+                  📎 {getTemplateDisplayName(payment.proof_file_url)} ↗
+                </a>
+              </span>
+              <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                ✓ Đã có chứng từ
+              </span>
+            </div>
+          ) : (
+            <div className="mt-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] font-semibold text-rose-700">
+              ⚠ Giao dịch chưa có ảnh biên lai / chứng từ chuyển khoản. Không thể xác nhận Đã thanh toán — hãy chọn "Báo lỗi &amp; Trả hồ sơ" để yêu cầu Client bổ sung.
             </div>
           )}
         </div>
@@ -114,7 +127,7 @@ export default function ReconcileActionModal({
             </button>
             <button
               type="submit"
-              disabled={submitting}
+              disabled={submitting || (isApprove && !hasProof)}
               className={
                 isApprove
                   ? btnPrimarySm
@@ -124,7 +137,7 @@ export default function ReconcileActionModal({
               {submitting
                 ? 'Đang xử lý...'
                 : isApprove
-                  ? 'Xác nhận Đã thanh toán'
+                  ? 'Xác nhận đủ chứng từ · Đã thanh toán'
                   : 'Báo lỗi & Trả hồ sơ'}
             </button>
           </div>

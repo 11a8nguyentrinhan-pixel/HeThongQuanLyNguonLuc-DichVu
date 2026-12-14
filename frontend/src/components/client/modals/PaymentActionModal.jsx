@@ -205,9 +205,9 @@ export default function PaymentActionModal({
     e.preventDefault();
     setError('');
 
-    if (mode === 'manual_reconcile' && !proofFile && !transactionCode.trim()) {
+    if (!proofFile && !payment.proof_file_url) {
       setError(
-        'Vui lòng tải lên ảnh biên lai/sao kê chuyển khoản hoặc nhập Mã giao dịch để Admin đối soát.'
+        'Vui lòng tải lên ảnh biên lai / sao kê chuyển khoản để Admin kiểm tra đủ chứng từ.'
       );
       return;
     }
@@ -268,7 +268,7 @@ export default function PaymentActionModal({
           >
             <div>1. Thanh toán qua Cổng TT</div>
             <div className="mt-0.5 text-[10px] font-normal">
-              Quét mã QR, xác nhận tức thì &amp; kích hoạt dự án
+              Quét mã QR, tải biên lai &amp; chờ Admin duyệt chứng từ
             </div>
           </button>
 
@@ -442,8 +442,7 @@ export default function PaymentActionModal({
 
             <div>
               <label className="mb-1 block font-bold text-[#1d332a]">
-                Ảnh biên lai / Sao kê (PNG, JPG, PDF){' '}
-                {mode === 'manual_reconcile' ? '*' : '(Tùy chọn)'}
+                Ảnh biên lai / Sao kê chuyển khoản (PNG, JPG, PDF) *
               </label>
               <input
                 type="file"
@@ -477,9 +476,9 @@ export default function PaymentActionModal({
             </button>
             <button type="submit" disabled={submitting} className={btnPrimarySm}>
               {submitting
-                ? 'Đang xử lý...'
+                ? 'Đang gửi chứng từ...'
                 : mode === 'gateway'
-                  ? 'Tôi đã chuyển khoản · Xác nhận ngay'
+                  ? 'Đã chuyển khoản · Gửi Admin kiểm tra'
                   : 'Gửi chứng từ chờ đối soát'}
             </button>
           </div>

@@ -30,30 +30,40 @@ const getManagerProjectWorkspace = async (req, res) => {
       SELECT
         ct.id,
         ct.contract_code,
-        ct.quote_id,
+        ct.client_id,
+        ct.manager_id,
         ct.total_value,
         ct.payment_stages,
-        ct.max_free_revisions,
+        ISNULL(ct.max_free_revisions, 3) AS max_free_revisions,
         ct.status,
         CASE WHEN ct.signed_date IS NOT NULL
           THEN CONVERT(VARCHAR(19), ct.signed_date, 126) + '+07:00'
           ELSE NULL
         END AS signed_date,
-        ct.client_id,
-        c.full_name AS client_name,
-        c.email AS client_email,
-        sr.id AS request_id,
         sr.title AS request_title,
-        sr.scope_description,
+        c.full_name AS client_name,
+        m.full_name AS manager_name,
         (SELECT COUNT(*) FROM dbo.[payments] p
-          WHERE p.contract_id = ct.id AND p.status = N'Đã thanh toán') AS paid_turns
+          WHERE p.contract_id = ct.id AND p.status = N'Đã thanh toán') AS paid_turns,
+        (SELECT TOP 1 p.status FROM dbo.[payments] p
+          WHERE p.contract_id = ct.id AND p.payment_turn = 1
+          ORDER BY p.id DESC) AS turn1_status,      
+        (SELECT TOP 1 p.amount FROM dbo.[payments] p
+          WHERE p.contract_id = ct.id AND p.payment_turn = 1
+          ORDER BY p.id DESC) AS turn1_amount,      
+        CASE WHEN EXISTS (
+          SELECT 1 FROM dbo.[payments] p
+          WHERE p.contract_id = ct.id
+            AND p.payment_turn = 1
+            AND p.status = N'Đã thanh toán'
+        ) THEN 1 ELSE 0 END AS turn1_paid           
       FROM dbo.[contracts] ct
       INNER JOIN dbo.[quotations] q ON ct.quote_id = q.id
       INNER JOIN dbo.[service_requests] sr ON q.request_id = sr.id
       INNER JOIN dbo.[users] c ON ct.client_id = c.id
-      LEFT JOIN dbo.[projects] pr ON pr.contract_id = ct.id
-      WHERE ct.status IN (N'Đã ký', N'Đang hiệu lực')
-        AND pr.id IS NULL
+      LEFT JOIN dbo.[users] m ON ct.manager_id = m.id
+      WHERE ct.status IN (N'Đã ký', N'Đang hiệu lực', N'Active')
+        AND NOT EXISTS (SELECT 1 FROM dbo.[projects] p WHERE p.contract_id = ct.id)
       ORDER BY ct.id DESC
     `);
 
@@ -229,6 +239,32 @@ const createProjectFromContract = async (req, res) => {
     if (dupProj.recordset.length > 0) {
       return res.status(400).json({ message: 'Hợp đồng này đã được khởi tạo dự án rồi.' });
     }
+
+    // BẮT BUỘC: Client phải hoàn tất thanh toán Đợt 1 (Đặt cọc) mới được khởi tạo dự án
+      const turn1Res = await pool
+        .request()
+        .input('contract_id', sql.Int, contractId)
+        .query(`
+          SELECT TOP 1 status
+          FROM dbo.[payments]
+          WHERE contract_id = @contract_id AND payment_turn = 1
+          ORDER BY id DESC
+        `);
+
+      const turn1Status = turn1Res.recordset[0]?.status || 'Chờ thanh toán';
+      if (turn1Status !== 'Đã thanh toán') {
+        const reasonMap = {
+          'Chờ đối soát':
+            'Giao dịch đặt cọc Đợt 1 đang chờ Admin đối soát sao kê. Vui lòng đợi Admin xác nhận "Đã thanh toán" trước khi khởi tạo dự án.',
+          'Lỗi / Thiếu tiền':
+            'Giao dịch đặt cọc Đợt 1 đang bị lỗi hoặc thiếu tiền. Vui lòng phối hợp Client bổ sung chứng từ và đối soát lại.',
+        };
+        return res.status(400).json({
+          message:
+            reasonMap[turn1Status] ||
+            `Chưa đủ điều kiện khởi tạo! Client cần hoàn tất thanh toán Đợt 1 (Đặt cọc) cho hợp đồng ${ctCheck.recordset[0].contract_code} trước.`,
+        });
+      }
 
     const insertRes = await pool
       .request()

@@ -6,6 +6,9 @@ const {
   getAdminReconcileWorkspace,
   reconcilePaymentByAdmin,
   saveApiIntegrationConfig,
+  testApiIntegrationConnection,
+  getManagerPayments,
+  resubmitPaymentProofByManager,
 } = require('../controllers/paymentController');
 const { verifyToken, authorizeRoles } = require('../middlewares/authMiddleware');
 const { uploadPaymentProofFile } = require('../middlewares/uploadMiddleware');
@@ -37,5 +40,8 @@ router.post('/client/:id/pay', authorizeRoles('Client'), handleProofUpload, subm
 router.get('/admin/workspace', authorizeRoles('Admin'), getAdminReconcileWorkspace);
 router.patch('/admin/:id/reconcile', authorizeRoles('Admin'), reconcilePaymentByAdmin);
 router.post('/admin/integrations', authorizeRoles('Admin'), handleQrUpload, saveApiIntegrationConfig);
-
+router.post('/admin/integrations/test', authorizeRoles('Admin'), testApiIntegrationConnection);
+// Nhóm Route ĐIỀU PHỐI THANH TOÁN CỦA MANAGER
+router.get('/manager/list', authorizeRoles('Manager'), getManagerPayments);
+router.post('/manager/:id/resubmit-proof', authorizeRoles('Manager'), handleProofUpload, resubmitPaymentProofByManager);
 module.exports = router;

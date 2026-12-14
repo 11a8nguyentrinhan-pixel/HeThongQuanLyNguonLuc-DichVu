@@ -133,6 +133,7 @@ export function ManagerDashboard() {
           readyRequests={qc.readyRequests}
           quotations={qc.quotations}
           contracts={qc.contracts}
+          payments={qc.payments}
           loading={qc.loading}
           submitting={qc.submitting}
           onCreateQuote={qc.openCreateQuoteModal}
@@ -141,6 +142,7 @@ export function ManagerDashboard() {
           onDraftContract={qc.openContractModal}
           onSendContract={qc.handleSendContract}
           onRefresh={qc.fetchQuoteContractData}
+          onResubmitPaymentProof={qc.handleResubmitPaymentProof}
         />
       )}
 
@@ -201,6 +203,8 @@ export function ManagerDashboard() {
           onRefresh={qa.fetchQaData}
         />
       )}
+      
+      {activeTab === 'profile' && <ProfilePanel user={user} />}
 
       <ReviewRequestModal
         open={req.reviewModal.open}

@@ -30,6 +30,7 @@ export function AdminDashboard() {
   const [notice, setNotice] = useState({ text: '', type: '' });
 
   const { auditLogs, fetchAuditLogs } = useAdminAuditLogs(token);
+  const logs = useAdminAuditLogs(token, setNotice);
 
   const staff = useAdminStaff({
     token,
@@ -51,8 +52,9 @@ export function AdminDashboard() {
    staff.fetchStaffList();
     cat.fetchCatalogs();
     rec.fetchReconcileData();
-    fetchAuditLogs();
-  }, [staff.fetchStaffList, cat.fetchCatalogs, rec.fetchReconcileData, fetchAuditLogs]);
+    logs.fetchAuditLogs();
+    logs.fetchOverviewStats();
+  }, [staff.fetchStaffList, cat.fetchCatalogs, rec.fetchReconcileData, logs.fetchAuditLogs, logs.fetchOverviewStats]);
 
   const menu = getAdminMenu({
     staffCount: staff.staffList.length,
@@ -89,8 +91,12 @@ export function AdminDashboard() {
         </div>
       )}
 
-      {activeTab === 'overview' && (
-        <AdminOverviewTab setActiveTab={setActiveTab} staffList={staff.staffList} />
+            {activeTab === 'overview' && (
+        <AdminOverviewTab
+          setActiveTab={setActiveTab}
+          overviewStats={logs.overviewStats}
+          integrations={rec.integrations}
+        />
       )}
 
       {activeTab === 'accounts' && (
@@ -145,8 +151,18 @@ export function AdminDashboard() {
         />
       )}
 
-      {activeTab === 'logs' && (
-        <AuditLogsTab auditLogs={auditLogs} fetchAuditLogs={fetchAuditLogs} />
+        {activeTab === 'logs' && (
+        <AuditLogsTab
+          auditLogs={logs.auditLogs}
+          staffList={staff.staffList}
+          submitting={logs.submitting}
+          fetchAuditLogs={logs.fetchAuditLogs}
+          onCreateBackup={logs.handleCreateBackup}
+          onRestoreBackup={logs.handleRestoreBackup}
+          onReportIncident={(payload) =>
+            logs.handleReportIncident(payload, staff.fetchStaffList)
+          }
+        />
       )}
 
       {activeTab === 'profile' && <ProfilePanel user={user} />}

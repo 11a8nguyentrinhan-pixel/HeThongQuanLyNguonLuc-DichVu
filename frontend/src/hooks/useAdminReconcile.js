@@ -87,12 +87,13 @@ export function useAdminReconcile({ token, setNotice, fetchAuditLogs }) {
         setReconcileModal({ open: false, payment: null, decision: 'approve' });
         await fetchReconcileData();
         await fetchAuditLogs?.();
-        return true;
+        return { ok: true };
       }
-      return false;
+      return { ok: false, message: data.message || 'Xác nhận đối soát thất bại.' };
     } catch (err) {
-      setNotice?.({ type: 'error', text: err.message || 'Lỗi kết nối máy chủ.' });
-      return false;
+      const msg = err.message || 'Lỗi kết nối máy chủ.';
+      setNotice?.({ type: 'error', text: msg });
+      return { ok: false, message: msg };
     } finally {
       setSubmitting(false);
     }

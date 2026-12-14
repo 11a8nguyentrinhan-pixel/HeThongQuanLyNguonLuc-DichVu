@@ -245,7 +245,7 @@ const sendProjectMessage = async (req, res) => {
         VALUES (@project_id, @sender_id, @receiver_id, @content, 0, GETDATE())
       `);
 
-    return res.status(201).json({ message: 'Đã gửi tin nhắn trao đổi tới Manager!' });
+    return res.status(201).json({ message: currentRole === 'Client'? 'Đã gửi tin nhắn trao đổi tới Manager!': 'Đã gửi phản hồi tiến độ tới Khách hàng!', });
   } catch (error) {
     console.error('Lỗi gửi tin nhắn dự án:', error);
     return res.status(500).json({

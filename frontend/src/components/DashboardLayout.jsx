@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { useNavigate } from 'react-router-dom';
 
 const NoriSidebarLogo = () => (
   <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
@@ -30,7 +31,11 @@ export default function DashboardLayout({
   children,
 }) {
   const { user, logout } = useAuth();
-
+  const navigate = useNavigate();
+  const handleLogout = () => {
+    logout();
+    navigate('/auth', { replace: true });
+  };
   useEffect(() => {
     document.title = `${breadcrumb || 'Tổng quan'} · Nori ${
       portalLabel === 'CLIENT PORTAL' ? 'Client Portal' : 'Workspace'
@@ -123,7 +128,7 @@ export default function DashboardLayout({
               Hồ sơ cá nhân
             </li>
             <li
-              onClick={logout}
+              onClick={handleLogout}
               className="cursor-pointer rounded-xl px-3 py-2.5 text-xs font-medium text-red-300 transition hover:bg-red-500/15 hover:text-red-200"
             >
               Đăng xuất
