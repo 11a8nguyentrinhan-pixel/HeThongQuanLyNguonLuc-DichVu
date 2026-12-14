@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { btnPrimarySm, btnOutlineSm } from '../managerConfig';
+import { btnPrimarySm, btnOutlineSm, getLocalToday } from '../managerConfig';
 
 export default function TaskFormModal({
   open,
@@ -21,6 +21,7 @@ export default function TaskFormModal({
   const [changeReason, setChangeReason] = useState('');
   const [error, setError] = useState('');
 
+  const today = getLocalToday();
   useEffect(() => {
     if (!open) return;
     setError('');
@@ -63,6 +64,10 @@ export default function TaskFormModal({
     }
     if (mode === 'edit' && !changeReason.trim()) {
       setError('Bắt buộc ghi rõ lý do thay đổi để lưu vết lịch sử kiểm toán (change_history).');
+      return;
+    }
+    if(dueDate < today){
+      setError('Không được chọn ngày trong quá khứ');
       return;
     }
 
@@ -111,7 +116,7 @@ export default function TaskFormModal({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} noValidate className="space-y-4">
           <div>
             <label className="mb-1 block text-xs font-bold text-[#1d332a]">
               Tên công việc (Task) *
@@ -182,8 +187,10 @@ export default function TaskFormModal({
               <label className="mb-1 block text-xs font-bold text-[#1d332a]">
                 Thời hạn hoàn thành (Deadline) *
               </label>
+              
               <input
                 type="date"
+                min={today}
                 value={dueDate}
                 onChange={(e) => setDueDate(e.target.value)}
                 className="w-full rounded-xl border border-[#dfe4e0] px-3 py-2 text-xs outline-none focus:border-[#154734]"

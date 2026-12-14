@@ -17,6 +17,15 @@ export const formatCurrency = (value) => {
   }).format(Number(value));
 };
 
+export const getLocalToday = (offsetDay =0) => {
+  const d = new Date();
+  d.setDate(d.getDate() + offsetDay);
+  const  yyyy = d.getFullYear();
+  const mm = String(d.getMonth() +1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+};
+
 export const resolveAttachmentUrl = (url) => {
   if (!url) return null;
   if (/^https?:\/\//i.test(url)) return url;
@@ -60,43 +69,36 @@ export const getManagerMenu = ({ pendingRequests = 0, pendingQa = 0 } = {}) => [
 export const MANAGER_TAB_META = {
   overview: {
     breadcrumb: 'Dashboard tổng quan',
-    tag: 'TRUNG TÂM ĐIỀU PHỐI · NORI WORKSPACE',
     title: 'Bảng điều khiển quản lý',
     desc: 'Theo dõi sức khỏe danh mục, hồ sơ yêu cầu dịch vụ mới từ Client và các ưu tiên cần xử lý.',
   },
   requests: {
     breadcrumb: 'Tiếp nhận yêu cầu',
-    tag: 'QUY TRÌNH 1 · THẨM ĐỊNH & CHỐT PHẠM VI',
     title: 'Tiếp nhận & Thẩm định yêu cầu dịch vụ',
     desc: 'Tra cứu hồ sơ từ Client Portal, đánh giá khả thi/rủi ro, yêu cầu làm rõ hoặc chốt phạm vi (tối đa 3 lần sửa miễn phí).',
   },
   quotes: {
     breadcrumb: 'Báo giá & Hợp đồng',
-    tag: 'QUY TRÌNH 2 & 3 · THƯƠNG MẠI & THANH TOÁN',
     title: 'Báo giá, Hợp đồng & Điều phối thanh toán',
     desc: 'Lập phiên bản báo giá (Versioning), xuất bản hợp đồng và theo dõi lộ trình tối đa 3 đợt thanh toán.',
   },
   projects: {
     breadcrumb: 'Dự án & Phân công',
-    tag: 'QUY TRÌNH 4 · KHỞI TẠO & PHÂN BỔ',
     title: 'Không gian dự án & Phân bổ nguồn lực',
     desc: 'Chuyển đổi hợp đồng thành Project, phân rã Task và gửi thông báo tự động trước 24h cho Member.',
   },
   monitor: {
     breadcrumb: 'Giám sát Kanban & KPI',
-    tag: 'QUY TRÌNH 5 · DAILY & WEEKLY TRACKING',
     title: 'Giám sát tiến độ, Timesheet & Đánh giá KPI',
     desc: 'Theo dõi bảng Kanban, tháo gỡ Task bị chặn, thưởng/trừ KPI và điều động nhân sự dự phòng (Backup).',
   },
   qa: {
     breadcrumb: 'Kiểm duyệt QA & Bàn giao',
-    tag: 'QUY TRÌNH 6 · QA NỘI BỘ & ĐÓNG DỰ ÁN',
     title: 'Kiểm duyệt chất lượng & Bàn giao Client',
     desc: 'Duyệt QA nội bộ, phân loại phản hồi phát sinh và đóng dự án khi hoàn tất nghiệm thu & công nợ.',
   },
   profile: {
     breadcrumb: 'Hồ sơ cá nhân',
-    tag: 'TÀI KHOẢN QUẢN LÝ',
     title: 'Hồ sơ cá nhân',
     desc: 'Cập nhật thông tin liên hệ và bảo mật tài khoản Manager.',
   },

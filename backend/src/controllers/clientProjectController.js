@@ -127,7 +127,7 @@ const getProjectMessages = async (req, res) => {
 
     const pool = await connectDB();
 
-    // Kiểm tra quyền xem dự án (Client phải là chủ hợp đồng; Manager có quyền điều phối)
+    // Kiểm tra quyền xem dự án (Client phải là chủ hợp đồng; Maốnager có quyền điều phi)
     const projRes = await pool
       .request()
       .input('id', sql.Int, projectId)
